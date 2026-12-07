@@ -16,6 +16,7 @@ import { api, type StoredReport } from '../../lib/api';
 import { CompanyCountField } from './components/CompanyCountField';
 import { JobTitleSuggestions } from './components/JobTitleSuggestions';
 import { ReportView } from './components/ReportView';
+import { StepLog } from './components/StepLog';
 import { WorkflowControls } from './components/WorkflowControls';
 import { useWorkflow } from './hooks/useWorkflow';
 
@@ -120,7 +121,11 @@ export function DashboardPage() {
           onStop={() => void apply(api.workflow.stop())}
         />
 
-        {report && (
+        {state.status !== 'idle' ? (
+          <Card>
+            <StepLog />
+          </Card>
+        ) : report && (
           <Card>
             <ReportView report={report} title="Latest workflow report" />
           </Card>
