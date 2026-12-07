@@ -6,7 +6,6 @@ import { Card, ChipInput, MultiSelect, PageHeader } from '@gatecrasher/design';
 import {
   JOB_SOURCE_OPTIONS,
   JOB_TYPE_OPTIONS,
-  SEARCH_PROCESS_OPTIONS,
   SENIORITY_OPTIONS,
   jobSourceWords,
   type JobSource,
@@ -98,7 +97,8 @@ export function DashboardPage() {
               <div className="gc-field">
                 <label htmlFor="process">Job Search Process</label>
                 <select id="process" className="gc-select" value={criteria.searchProcess} onChange={(e) => set('searchProcess', e.target.value as SearchProcess)}>
-                  {SEARCH_PROCESS_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+                  <option value="ai">Web Search</option>
+                  <option value="database">Database Search</option>
                 </select>
               </div>
               <div className="gc-field">
