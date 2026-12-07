@@ -12,7 +12,7 @@ import type {
   EmailProvider,
   WorkflowTextSetting,
 } from '@gatecrasher/scripts/contracts';
-import { userStore, HttpError, type UserStore } from '../lib/store.js';
+import { userStore, type UserStore } from '../lib/store.js';
 
 type Body = Record<string, unknown>;
 const body = (req: FastifyRequest): Body => (req.body && typeof req.body === 'object' ? (req.body as Body) : {});
@@ -71,12 +71,6 @@ async function syncEmail(s: UserStore): Promise<EmailConnectorInfo> {
 export const settingsRoutes: FastifyPluginAsync = async (app) => {
   app.addHook('preHandler', app.requireAuth);
   const store = (req: FastifyRequest) => userStore(app.supabase!, req.user!.id);
-
-  app.setErrorHandler((err, _req, reply) => {
-    if (err instanceof HttpError) return reply.code(err.statusCode).send({ error: err.message });
-    app.log.error(err);
-    return reply.code(500).send({ error: 'Something went wrong' });
-  });
 
   // ---------- Workflow ----------
   app.get('/workflow', async (req) => {

@@ -11,6 +11,7 @@ import type {
   FormFieldsSettings,
   JobSource,
   PdfCvSettings,
+  PersonalInfo,
   SearchCriteria,
   WorkflowTextSetting,
 } from '../shared/contracts';
@@ -58,6 +59,8 @@ export interface SettingsSections {
   ai_connector: AiConnectorStored;
   email_connector: EmailConnectorStored;
   dashboard: Partial<SearchCriteria>;
+  /** Account → Personal Information. */
+  personal_info: PersonalInfo;
 }
 
 export type SettingsSection = keyof SettingsSections;

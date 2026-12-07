@@ -83,6 +83,8 @@ const RESOLVERS: { [K in SettingsSection]: (s: Obj) => SettingsSections[K] } = {
     };
   },
   dashboard: (s) => s as SettingsSections['dashboard'],
+  personal_info: (s) =>
+    Object.fromEntries(Object.keys(DEFAULTS.personal_info).map((k) => [k, str(s[k], '').slice(0, 500)])) as unknown as SettingsSections['personal_info'],
 };
 
 /**

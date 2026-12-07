@@ -54,4 +54,5 @@ export const DEFAULTS: SettingsSections = {
   ai_connector: { keyName: '', maskedKey: '', model: '', webSearch: true, status: 'missing', message: '', models: [] },
   email_connector: { provider: 'gmail', email: '', host: '', port: 993, status: 'missing', message: '', lastSyncAt: null, messages: [] },
   dashboard: {},
+  personal_info: Object.fromEntries(FORM_FIELD_OPTIONS.map((o) => [o.value, ''])) as unknown as SettingsSections['personal_info'],
 };

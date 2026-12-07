@@ -34,4 +34,11 @@ describe('resolveSection', () => {
     expect(r.verifyJobsPrompt).toEqual({ model: 'm', webSearch: true });
     expect(r.searchQuery).toEqual({ model: '', webSearch: null });
   });
+
+  it('keeps only known personal info fields as text', () => {
+    const r = resolveSection('personal_info', { gender: 'Female', age: 30, extra: 'x' });
+    expect(r.gender).toBe('Female');
+    expect(r.age).toBe('');
+    expect('extra' in r).toBe(false);
+  });
 });

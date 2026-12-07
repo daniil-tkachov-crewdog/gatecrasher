@@ -6,6 +6,7 @@ import type {
   CandidateDataSettings,
   CreateAccountInput,
   CreateAccountSettings,
+  CvFile,
   EmailConnectorInfo,
   EmailConnectorInput,
   EntryDataSettings,
@@ -13,7 +14,10 @@ import type {
   FormFieldsSettings,
   JobSource,
   PdfCvSettings,
+  PersonalInfo,
   SearchProcess,
+  SiteAccount,
+  WorkflowReport,
   WorkflowTextSetting,
 } from '@gatecrasher/scripts/contracts';
 import { supabase } from './supabase';
@@ -86,6 +90,18 @@ export const api = {
     syncEmail: () => post<EmailConnectorInfo>('/settings/email/sync'),
     disconnectEmail: () => del<EmailConnectorInfo>('/settings/email'),
   },
+  account: {
+    personalInfo: () => get<PersonalInfo>('/account/personal-info'),
+    savePersonalInfo: (info: PersonalInfo) => put<PersonalInfo>('/account/personal-info', info),
+    cvs: () => get<CvFile[]>('/account/storage/cvs'),
+    /** Short-lived link to the CV PDF. */
+    cvUrl: (id: string) => get<{ url: string }>(`/account/storage/cvs/${encodeURIComponent(id)}/url`),
+    reports: () => get<StoredReport[]>('/account/storage/reports'),
+    accounts: () => get<SiteAccount[]>('/account/storage/accounts'),
+  },
 };
+
+/** A saved workflow report with its file title. */
+export type StoredReport = WorkflowReport & { title: string };
 
 export const http = { get, post, put };
