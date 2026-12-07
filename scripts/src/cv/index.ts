@@ -1,9 +1,8 @@
-// Public API of the CV customization / creation step. Import only from here.
+// Public API of the CV module (candidate data, AI customisation, PDF, storage). Import only from here.
 export { loadCandidateProfile } from './functions/load-candidate-profile';
-export { analyzeJobRequirements } from './functions/analyze-job-requirements';
-export { createCv } from './functions/create-cv';
-export { tailorCv } from './functions/tailor-cv';
+export { tailorCv, buildCvPrompt, mergeGivenData, CV_FORMAT, type TailorCvResult } from './functions/tailor-cv';
 export { validateCv } from './functions/validate-cv';
-export { renderCvPdf } from './functions/render-cv-pdf';
-export { saveCv } from './functions/save-cv';
+export { renderCvPdf, cvToHtml } from './functions/render-cv-pdf';
+export { saveCv, cvFileName, CV_MAX_AGE_MS } from './functions/save-cv';
+export { purgeExpiredCvs, removeCvAfterApplication } from './functions/purge-cvs';
 export type * from './types';

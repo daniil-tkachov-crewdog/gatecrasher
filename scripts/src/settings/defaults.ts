@@ -35,6 +35,8 @@ export const TEXT_SETTING_KEYS = Object.keys(TEXT_SETTINGS) as WorkflowTextSetti
 export const CODE_WAIT_MIN = 30;
 export const CODE_WAIT_MAX = 900;
 
+export const EMPTY_EXPERIENCE = { jobTitle: '', companyName: '', location: '', companyDescription: '', role: '', aiGenerateRole: false, years: '' };
+
 export const DEFAULTS: SettingsSections = {
   entry_data: allOn(ENTRY_FIELD_OPTIONS),
   candidate_data: allOn(CANDIDATE_FIELD_OPTIONS),
@@ -54,5 +56,19 @@ export const DEFAULTS: SettingsSections = {
   ai_connector: { keyName: '', maskedKey: '', model: '', webSearch: true, status: 'missing', message: '', models: [] },
   email_connector: { provider: 'gmail', email: '', host: '', port: 993, status: 'missing', message: '', lastSyncAt: null, messages: [] },
   dashboard: {},
+  cv_profile: {
+    name: '',
+    phone: '',
+    email: '',
+    linkedin: '',
+    location: '',
+    nationality: '',
+    experience: [EMPTY_EXPERIENCE],
+    education: '',
+    certificates: '',
+    languages: '',
+    skills: [],
+    careerChangeMode: true,
+  },
   personal_info: Object.fromEntries(FORM_FIELD_OPTIONS.map((o) => [o.value, ''])) as unknown as SettingsSections['personal_info'],
 };

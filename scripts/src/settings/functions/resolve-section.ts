@@ -5,7 +5,7 @@ import {
   type AiCallSettings,
   type AiModelSettings,
 } from '../../shared/contracts';
-import { CODE_WAIT_MAX, CODE_WAIT_MIN, DEFAULTS, TEXT_SETTING_KEYS } from '../defaults';
+import { CODE_WAIT_MAX, CODE_WAIT_MIN, DEFAULTS, EMPTY_EXPERIENCE, TEXT_SETTING_KEYS } from '../defaults';
 import type { SettingsSection, SettingsSections } from '../types';
 
 type Obj = Record<string, unknown>;
@@ -83,6 +83,36 @@ const RESOLVERS: { [K in SettingsSection]: (s: Obj) => SettingsSections[K] } = {
     };
   },
   dashboard: (s) => s as SettingsSections['dashboard'],
+  cv_profile: (s) => {
+    const d = DEFAULTS.cv_profile;
+    const text = (k: 'name' | 'phone' | 'email' | 'linkedin' | 'location' | 'nationality' | 'education' | 'certificates' | 'languages', max = 5000) => str(s[k], d[k]).slice(0, max);
+    const exp = (Array.isArray(s.experience) ? s.experience : []).slice(0, 30).map((e) => {
+      const x = obj(e);
+      return {
+        jobTitle: str(x.jobTitle, '').slice(0, 300),
+        companyName: str(x.companyName, '').slice(0, 300),
+        location: str(x.location, '').slice(0, 300),
+        companyDescription: str(x.companyDescription, '').slice(0, 5000),
+        role: str(x.role, '').slice(0, 10000),
+        aiGenerateRole: bool(x.aiGenerateRole, false),
+        years: str(x.years, '').slice(0, 20),
+      };
+    });
+    return {
+      name: text('name', 300),
+      phone: text('phone', 100),
+      email: text('email', 300),
+      linkedin: text('linkedin', 500),
+      location: text('location', 300),
+      nationality: text('nationality', 300),
+      experience: exp.length ? exp : [EMPTY_EXPERIENCE],
+      education: text('education'),
+      certificates: text('certificates'),
+      languages: text('languages'),
+      skills: (Array.isArray(s.skills) ? s.skills : []).filter((x): x is string => typeof x === 'string' && !!x.trim()).map((x) => x.trim().slice(0, 100)).slice(0, 200),
+      careerChangeMode: bool(s.careerChangeMode, d.careerChangeMode),
+    };
+  },
   personal_info: (s) =>
     Object.fromEntries(Object.keys(DEFAULTS.personal_info).map((k) => [k, str(s[k], '').slice(0, 500)])) as unknown as SettingsSections['personal_info'],
 };

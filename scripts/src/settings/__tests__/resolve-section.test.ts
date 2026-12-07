@@ -42,3 +42,12 @@ describe('resolveSection', () => {
     expect('extra' in r).toBe(false);
   });
 });
+
+describe('resolveSection cv_profile', () => {
+  it('always has one experience block and clean skills', () => {
+    const r = resolveSection('cv_profile', { name: 'Jane', experience: [], skills: ['TS', '', 5, ' Go '] });
+    expect(r.experience).toHaveLength(1);
+    expect(r.skills).toEqual(['TS', 'Go']);
+    expect(r.careerChangeMode).toBe(true);
+  });
+});

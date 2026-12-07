@@ -177,3 +177,6 @@ h1, h2, h3 { margin: 0; }
 .gc-folder:hover { color: var(--text); }
 .gc-folder--active { border-color: var(--primary); background: var(--surface-2); color: var(--text); }
 .gc-pdf-frame { width: 100%; height: 70vh; border: 0; border-radius: var(--r-sm); background: #fff; }
+.gc-section-title { font-size: 18px; font-weight: 600; }
+.gc-add-block { height: 48px; border: 1px dashed var(--border); border-radius: var(--r-md); background: none; color: var(--muted); font: inherit; cursor: pointer; }
+.gc-add-block:hover { border-color: var(--primary); color: var(--primary); }

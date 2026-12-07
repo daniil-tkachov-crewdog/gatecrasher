@@ -3,6 +3,7 @@ import type {
   AiConnectionStatus,
   AiModelSettings,
   CandidateDataSettings,
+  CVProfile,
   EmailConnectionStatus,
   EmailMessage,
   EmailProvider,
@@ -61,6 +62,8 @@ export interface SettingsSections {
   dashboard: Partial<SearchCriteria>;
   /** Account → Personal Information. */
   personal_info: PersonalInfo;
+  /** CV tab: the candidate's base profile. */
+  cv_profile: CVProfile;
 }
 
 export type SettingsSection = keyof SettingsSections;

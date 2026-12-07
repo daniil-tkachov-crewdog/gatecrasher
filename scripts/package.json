@@ -8,7 +8,8 @@
     "./contracts": "./src/shared/contracts/index.ts",
     "./shared": "./src/shared/index.ts",
     "./settings": "./src/settings/index.ts",
-    "./email": "./src/email/index.ts"
+    "./email": "./src/email/index.ts",
+    "./cv": "./src/cv/index.ts"
   },
   "scripts": {
     "build": "tsc -p tsconfig.json",
@@ -21,6 +22,8 @@
     "vitest": "^3.2.0"
   },
   "dependencies": {
-    "imapflow": "^2.12.2"
+    "@supabase/supabase-js": "^2.120.0",
+    "imapflow": "^2.12.2",
+    "playwright-core": "^1.63.0"
   }
 }

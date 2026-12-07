@@ -7,6 +7,7 @@ import type {
   CreateAccountInput,
   CreateAccountSettings,
   CvFile,
+  CVProfile,
   EmailConnectorInfo,
   EmailConnectorInput,
   EntryDataSettings,
@@ -98,6 +99,10 @@ export const api = {
     cvUrl: (id: string) => get<{ url: string }>(`/account/storage/cvs/${encodeURIComponent(id)}/url`),
     reports: () => get<StoredReport[]>('/account/storage/reports'),
     accounts: () => get<SiteAccount[]>('/account/storage/accounts'),
+  },
+  cv: {
+    profile: () => get<CVProfile>('/cv/profile'),
+    saveProfile: (p: CVProfile) => put<CVProfile>('/cv/profile', p),
   },
 };
 
