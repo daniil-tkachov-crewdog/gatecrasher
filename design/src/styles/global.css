@@ -241,3 +241,29 @@ h1, h2, h3 { margin: 0; }
   opacity: 0; pointer-events: none; transition: opacity .15s; box-shadow: 0 8px 24px rgba(0,0,0,.4); }
 .gc-tip:hover .gc-tip__text, .gc-tip:focus .gc-tip__text { opacity: 1; }
 .gc-status__dot--idle { background: var(--muted); }
+
+/* Workflow canvas (Settings → Workflow): n8n-style nodes joined by lines */
+.gc-flow-legend { display: flex; flex-wrap: wrap; gap: 18px; margin-bottom: 12px; }
+.gc-flow-canvas { overflow: auto; border: 1px solid var(--border); border-radius: var(--r-lg); background-color: var(--bg);
+  background-image: radial-gradient(circle, var(--border) 1px, transparent 1px); background-size: 20px 20px; }
+.gc-flow-board { position: relative; }
+.gc-flow-edges { position: absolute; inset: 0; pointer-events: none; overflow: visible; }
+.gc-flow-edge path { fill: none; stroke: var(--muted); stroke-width: 2; }
+.gc-flow-edge circle, .gc-flow-edge polygon { fill: var(--muted); }
+.gc-flow-edge text { fill: var(--muted); font-size: 12px; font-weight: 600; }
+.gc-flow-edge--off path { stroke-dasharray: 6 6; opacity: 0.45; }
+.gc-flow-edge--off circle, .gc-flow-edge--off polygon, .gc-flow-edge--off text { opacity: 0.45; }
+.gc-flow-node { position: absolute; display: flex; flex-direction: column; gap: 2px; padding: 8px 10px 8px 12px; background: var(--surface);
+  border: 1px solid var(--border); border-radius: var(--r-md); box-shadow: 0 4px 14px rgb(0 0 0 / 0.35); cursor: default; user-select: none; }
+.gc-flow-node:hover { border-color: var(--primary); }
+.gc-flow-node--off { opacity: 0.55; }
+.gc-flow-node__head { display: flex; align-items: center; gap: 8px; }
+.gc-flow-node__num { color: var(--muted); font-size: 11px; font-weight: 600; flex: 1; }
+.gc-flow-node__gear { padding: 2px 4px; }
+.gc-flow-node__name { font-weight: 600; font-size: 13px; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gc-flow-node__status { color: var(--muted); font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gc-flow-dot { display: inline-block; width: 10px; height: 10px; border-radius: 999px; flex-shrink: 0; }
+.gc-flow-dot--ok { background: var(--success); }
+.gc-flow-dot--align { background: #eab308; }
+.gc-flow-dot--setup { background: #f97316; }
+.gc-flow-dot--fix { background: var(--danger); }
