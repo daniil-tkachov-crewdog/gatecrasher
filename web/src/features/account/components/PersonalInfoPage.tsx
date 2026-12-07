@@ -2,7 +2,7 @@
 // fill them in. Ported from Job Spammer PersonalInfoScreen.tsx.
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Button, Card, EmptyState, PageHeader, TextField } from '@gatecrasher/design';
+import { Button, Card, EmptyState, Icon, PageHeader, TextField } from '@gatecrasher/design';
 import type { PersonalInfo } from '@gatecrasher/scripts/contracts';
 import { api } from '../../../lib/api';
 
@@ -47,7 +47,7 @@ export function PersonalInfoPage() {
 
   return (
     <>
-      <PageHeader title="Personal Information" actions={<Link to=".."><Button>Back</Button></Link>} />
+      <PageHeader title="Personal Information" description="Answers to personal questions in application forms." actions={<Link to=".." className="gc-btn"><Icon name="back" />Back</Link>} />
       <div className="gc-stack" style={{ gap: 20 }}>
         <div className="gc-callout">
           Many companies ask these (frankly ridiculous) personal questions in their application forms. That's the only reason we ask you to fill them in
@@ -75,7 +75,7 @@ export function PersonalInfoPage() {
             </Card>
             <div className="gc-row" style={{ justifyContent: 'flex-end' }}>
               {error && <span className="gc-error-text">{error}</span>}
-              {state === 'saved' && <span className="gc-text--success">✓ Saved</span>}
+              {state === 'saved' && <span className="gc-text--success">Saved</span>}
               <Button variant="primary" onClick={() => void save()} disabled={state === 'saving'}>{state === 'saving' ? 'Saving…' : 'Save'}</Button>
             </div>
           </>

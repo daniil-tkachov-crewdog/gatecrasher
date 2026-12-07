@@ -2,7 +2,7 @@
 // messages. Ported from Job Spammer EmailConnectorSettings.tsx. The password is stored encrypted on the server.
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Button, Card, EmptyState, PageHeader, TextField } from '@gatecrasher/design';
+import { Button, Card, EmptyState, Icon, PageHeader, TextField } from '@gatecrasher/design';
 import { EMAIL_PROVIDERS, type EmailConnectorInfo, type EmailProvider } from '@gatecrasher/scripts/contracts';
 import { api } from '../../../lib/api';
 import { Hint, StatusDot } from './common';
@@ -73,8 +73,8 @@ export function EmailConnectorSettings() {
     <>
       <PageHeader
         title="Email Connector"
-        description="Link your mailbox so the app can read emails sent to you, such as verification codes."
-        actions={<Link to=".."><Button>Back</Button></Link>}
+        description="Mailbox used for verification emails, such as verification codes."
+        actions={<Link to=".." className="gc-btn"><Icon name="back" />Back</Link>}
       />
       <div className="gc-stack" style={{ gap: 24 }}>
         <Card title="Mailbox" actions={<StatusDot status={busy === 'save' || syncing ? 'checking' : info?.status ?? 'missing'} title={info?.message} />}>
@@ -107,7 +107,7 @@ export function EmailConnectorSettings() {
             )}
             {info?.message && <Hint>{info.message}</Hint>}
             {error && <span className="gc-error-text">{error}</span>}
-            <div className="gc-row" style={{ justifyContent: 'flex-end' }}>
+            <div className="gc-row" style={{ gap: 8, justifyContent: hasSaved ? 'space-between' : 'flex-end' }}>
               {hasSaved && <Button variant="danger" disabled={!!busy} onClick={() => void run('disconnect')}>Disconnect</Button>}
               <Button variant="primary" disabled={!canSave} onClick={() => void run('save')}>{busy === 'save' ? 'Connecting…' : 'Save'}</Button>
             </div>

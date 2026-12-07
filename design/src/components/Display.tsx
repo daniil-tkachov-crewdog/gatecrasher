@@ -1,10 +1,10 @@
 import type { ReactNode } from 'react';
 
-export function Chip({ children, tone, onRemove }: { children: ReactNode; tone?: 'success' | 'warning' | 'danger'; onRemove?: () => void }) {
+export function Chip({ children, tone, on, onRemove }: { children: ReactNode; tone?: 'success' | 'warning' | 'danger'; on?: boolean; onRemove?: () => void }) {
   return (
-    <span className={`gc-chip ${tone ? `gc-badge--${tone}` : ''}`}>
+    <span className={`gc-chip ${tone ? `gc-badge--${tone}` : ''} ${on ? 'gc-chip--on' : ''}`}>
       {children}
-      {onRemove && <button type="button" className="gc-chip__remove" onClick={onRemove} aria-label="Remove">×</button>}
+      {onRemove && <button type="button" className="gc-chip__remove" onClick={(e) => { e.stopPropagation(); onRemove(); }} aria-label={`Remove ${typeof children === 'string' ? children : ''}`.trim()}>×</button>}
     </span>
   );
 }

@@ -1,7 +1,7 @@
-// Text input + "Add" (button, Enter or leaving the field) that adds the typed value as a removable chip.
-// Used for job titles and company names. Ported from Job Spammer src/ui/components/ChipInput.tsx.
-import { useId, useState } from 'react';
-import { Button } from './Button';
+// Field that holds the added values as chips, with a text box inside it: Enter, comma or leaving the box adds the typed
+// value; Backspace on an empty box removes the last chip. Used for job titles, company names and skills.
+// Ported from Job Spammer src/ui/components/ChipInput.tsx.
+import { useId, useRef, useState } from 'react';
 import { Chip } from './Display';
 
 export interface ChipInputProps {
@@ -14,6 +14,7 @@ export interface ChipInputProps {
 
 export function ChipInput({ label, values, onChange, placeholder, required }: ChipInputProps) {
   const id = useId();
+  const input = useRef<HTMLInputElement>(null);
   const [draft, setDraft] = useState('');
 
   const add = () => {
@@ -25,23 +26,23 @@ export function ChipInput({ label, values, onChange, placeholder, required }: Ch
   return (
     <div className="gc-field">
       <label htmlFor={id}>{label} {required ? <span className="gc-required">*</span> : <span className="gc-optional">(optional)</span>}</label>
-      <div className="gc-row" style={{ flexWrap: 'nowrap' }}>
+      <div className="gc-input gc-chipbox" onClick={() => input.current?.focus()}>
+        {values.map((v) => <Chip key={v} on onRemove={() => onChange(values.filter((x) => x !== v))}>{v}</Chip>)}
         <input
+          ref={input}
           id={id}
-          className="gc-input"
+          className="gc-chipbox__input"
           value={draft}
-          placeholder={placeholder}
+          placeholder={values.length ? 'Add another…' : placeholder}
+          enterKeyHint="done"
           onChange={(e) => setDraft(e.target.value)}
-          onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); add(); } }}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' || e.key === ',') { e.preventDefault(); add(); }
+            else if (e.key === 'Backspace' && !draft && values.length) onChange(values.slice(0, -1));
+          }}
           onBlur={add}
         />
-        <Button onClick={add} disabled={!draft.trim()}>Add</Button>
       </div>
-      {values.length > 0 && (
-        <div className="gc-row" style={{ gap: 8 }}>
-          {values.map((v) => <Chip key={v} onRemove={() => onChange(values.filter((x) => x !== v))}>{v}</Chip>)}
-        </div>
-      )}
     </div>
   );
 }

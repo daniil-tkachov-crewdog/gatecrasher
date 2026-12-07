@@ -4,17 +4,17 @@ import { useEffect, useState } from 'react';
 import type { LogEntry, LogType, TaskOutcome } from '@gatecrasher/scripts/contracts';
 import { api } from '../../../lib/api';
 
-export const TYPE_STYLE: Record<LogType, { label: string; icon: string; color: string }> = {
-  system: { label: 'System', icon: 'ℹ', color: 'var(--muted)' },
-  search: { label: 'Search', icon: '⌕', color: '#38bdf8' },
-  link: { label: 'Link', icon: '🔗', color: '#818cf8' },
-  data: { label: 'Data', icon: '▤', color: '#2dd4bf' },
-  ai: { label: 'AI', icon: '✦', color: '#a78bfa' },
-  'ai-match': { label: 'AI match', icon: '◎', color: '#e879f9' },
-  cv: { label: 'CV used', icon: '▧', color: 'var(--success)' },
-  'action-required': { label: 'Action required', icon: '⚠', color: 'var(--warning)' },
-  apply: { label: 'Apply', icon: '➤', color: '#fb923c' },
-  error: { label: 'Error', icon: '✕', color: 'var(--danger)' },
+export const TYPE_STYLE: Record<LogType, { label: string; color: string }> = {
+  system: { label: 'System', color: 'var(--muted)' },
+  search: { label: 'Search', color: 'var(--text)' },
+  link: { label: 'Link', color: 'var(--text)' },
+  data: { label: 'Data', color: 'var(--text)' },
+  ai: { label: 'AI', color: 'var(--text)' },
+  'ai-match': { label: 'AI match', color: 'var(--text)' },
+  cv: { label: 'CV used', color: 'var(--success)' },
+  'action-required': { label: 'Action required', color: 'var(--warning)' },
+  apply: { label: 'Apply', color: 'var(--text)' },
+  error: { label: 'Error', color: 'var(--danger)' },
 };
 
 const OUTCOME: Record<TaskOutcome, { label: string; color: string }> = {
@@ -43,11 +43,11 @@ function Duration({ entry }: { entry: LogEntry }) {
   }, [running]);
 
   if (!entry.startedAt) return null;
-  if (running) return <span className="gc-log__duration gc-log__duration--live">⏱ {formatDuration(now - entry.startedAt)}</span>;
+  if (running) return <span className="gc-log__duration gc-log__duration--live">Running · {formatDuration(now - entry.startedAt)}</span>;
   const o = OUTCOME[entry.outcome ?? 'done'];
   return (
     <span className="gc-log__duration" style={{ color: o.color }}>
-      ⏱ {o.label}{entry.endedAt ? ` ${formatDuration(entry.endedAt - entry.startedAt)}` : ''}
+      {o.label}{entry.endedAt ? ` ${formatDuration(entry.endedAt - entry.startedAt)}` : ''}
     </span>
   );
 }
@@ -76,17 +76,13 @@ function Details({ entry }: { entry: LogEntry }) {
 
 export function LogItem({ entry }: { entry: LogEntry }) {
   const t = TYPE_STYLE[entry.type];
-  const tone = entry.type === 'action-required' ? 'gc-log--warning' : entry.type === 'error' ? 'gc-log--danger' : '';
   return (
-    <li className={`gc-log ${tone}`}>
+    <li className="gc-log">
       <time className="gc-log__time">{new Date(entry.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}</time>
-      <span className="gc-log__icon" style={{ color: t.color }}>{t.icon}</span>
+      <span className="gc-log__type" style={{ color: t.color }}>{t.label}</span>
       <div className="gc-log__body">
-        <div className="gc-log__head">
-          <span className="gc-log__type" style={{ color: t.color }}>{t.label}</span>
-          <Duration entry={entry} />
-        </div>
         <p className="gc-log__message">{entry.message}</p>
+        <Duration entry={entry} />
         <Details entry={entry} />
       </div>
     </li>

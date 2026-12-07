@@ -1,10 +1,10 @@
 // Account tab: menu of sections (Personal Information, Storage); each opens on its own route.
 import { Link } from 'react-router-dom';
-import { PageHeader } from '@gatecrasher/design';
+import { Icon, PageHeader } from '@gatecrasher/design';
 
 const MENU = [
   { to: 'personal', label: 'Personal Information', description: 'Answers to personal questions in application forms.' },
-  { to: 'storage', label: 'Storage', description: 'Generated CVs, workflow reports and website accounts.' },
+  { to: 'storage', label: 'Storage', description: 'Workflow reports and website accounts.' },
 ];
 
 export function AccountPage() {
@@ -18,7 +18,7 @@ export function AccountPage() {
               <span className="gc-menu-item__label">{m.label}</span>
               <span className="gc-muted gc-menu-item__desc">{m.description}</span>
             </span>
-            <span className="gc-muted" aria-hidden>›</span>
+            <span className="gc-muted"><Icon name="forward" size={20} /></span>
           </Link>
         ))}
       </div>

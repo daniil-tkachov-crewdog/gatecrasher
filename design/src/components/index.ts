@@ -6,3 +6,5 @@ export * from './Display';
 export * from './ChipInput';
 export * from './MultiSelect';
 export * from './Modal';
+export * from './Icon';
+export * from './ChoiceChips';

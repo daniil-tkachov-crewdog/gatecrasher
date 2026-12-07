@@ -7,6 +7,7 @@ import { DashboardPage } from '../features/dashboard/DashboardPage';
 import { LogsPage } from '../features/logs/LogsPage';
 import { BrowserPage } from '../features/browser/BrowserPage';
 import { CvPage } from '../features/cv/CvPage';
+import { CvCreationPage } from '../features/cv/CvCreationPage';
 import { DatabasePage } from '../features/database/DatabasePage';
 import { AccountPage } from '../features/account/AccountPage';
 import { PersonalInfoPage } from '../features/account/components/PersonalInfoPage';
@@ -28,6 +29,7 @@ export const router = createBrowserRouter([
       { path: 'logs', element: <LogsPage /> },
       { path: 'browser', element: <BrowserPage /> },
       { path: 'cv', element: <CvPage /> },
+      { path: 'cv/creation', element: <CvCreationPage /> },
       { path: 'database', element: <DatabasePage /> },
       { path: 'account', element: <AccountPage /> },
       { path: 'account/personal', element: <PersonalInfoPage /> },

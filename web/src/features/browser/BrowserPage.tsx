@@ -1,32 +1,32 @@
-import { Button, Card, Chip, PageHeader } from '@gatecrasher/design';
+import { Button, Icon, PageHeader } from '@gatecrasher/design';
 
 export function BrowserPage() {
   return (
     <>
       <PageHeader title="Browser" description="Watch the workflow browse company websites and take over when needed." />
       <div className="gc-stack">
-        <Card>
-          <div className="gc-row" style={{ justifyContent: 'space-between' }}>
-            <div className="gc-row">
-              <Chip tone="warning">Action required</Chip>
-              <span style={{ color: 'var(--muted)' }}>The workflow is waiting for you to finish this step.</span>
-            </div>
-            <Button variant="primary">Done, continue</Button>
-          </div>
-        </Card>
-        <Card>
-          <div className="gc-row" style={{ flexWrap: 'nowrap', marginBottom: 12 }}>
-            <Button variant="ghost" aria-label="Back">←</Button>
-            <Button variant="ghost" aria-label="Forward">→</Button>
-            <Button variant="ghost" aria-label="Reload">⟳</Button>
-            <Button variant="ghost" aria-label="Home">⌂</Button>
-            <input className="gc-input" placeholder="Enter address" style={{ flex: 1 }} />
+        <div className="gc-controls">
+          <span style={{ display: 'flex', flexDirection: 'column' }}>
+            <span className="gc-badge gc-badge-fill--warning">Action required</span>
+            <span className="gc-muted" style={{ fontSize: 14, marginTop: 2 }}>The workflow is waiting for you to finish this step.</span>
+          </span>
+          <Button variant="primary">Done, continue</Button>
+        </div>
+        <div className="gc-card" style={{ padding: 12 }}>
+          <div className="gc-row" style={{ gap: 8, marginBottom: 12 }}>
+            <span className="gc-row" style={{ gap: 0 }}>
+              <Button variant="ghost" aria-label="Back" style={{ padding: '0 12px' }}><Icon name="back" /></Button>
+              <Button variant="ghost" aria-label="Forward" style={{ padding: '0 12px' }}><Icon name="forward" /></Button>
+              <Button variant="ghost" aria-label="Reload" style={{ padding: '0 12px' }}><Icon name="reload" /></Button>
+              <Button variant="ghost" aria-label="Home" style={{ padding: '0 12px' }}><Icon name="home" /></Button>
+            </span>
+            <input className="gc-input" placeholder="Enter address" style={{ flex: '1 1 200px', width: 'auto' }} />
             <Button>Go</Button>
           </div>
-          <div style={{ height: 520, background: 'var(--bg)', border: '1px solid var(--border)', borderRadius: 'var(--r-sm)', display: 'grid', placeItems: 'center', color: 'var(--muted)' }}>
+          <div className="gc-muted" style={{ height: 480, borderRadius: 'var(--r-md)', background: 'var(--surface-2)', display: 'grid', placeItems: 'center' }}>
             Live browser view
           </div>
-        </Card>
+        </div>
       </div>
     </>
   );

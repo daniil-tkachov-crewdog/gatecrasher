@@ -2,10 +2,12 @@
 // Jumps to the newest entry (top) when a log arrives, unless the user has scrolled down to read older ones.
 // A "back to top" button appears once the user has scrolled down. Ported from Job Spammer ui/features/logs/LogsScreen.tsx.
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { PageHeader } from '@gatecrasher/design';
+import { Button, ChoiceChips, Icon, PageHeader } from '@gatecrasher/design';
 import { LOG_TYPES, type LogType } from '@gatecrasher/scripts/contracts';
 import { LogItem, TYPE_STYLE } from './components/LogItem';
 import { useLogs } from './hooks/useLogs';
+
+const FILTERS: { value: LogType | ''; label: string }[] = [{ value: '', label: 'All types' }, ...LOG_TYPES.map((t) => ({ value: t, label: TYPE_STYLE[t].label }))];
 
 const TOP_THRESHOLD_PX = 40;
 const SHOW_TOP_BUTTON_PX = 400;
@@ -37,11 +39,8 @@ export function LogsPage() {
         description="Step-by-step history of searches, matches and applications."
         actions={<span className="gc-text--muted">{logs.length} entries loaded</span>}
       />
-      <div className="gc-row gc-toolbar">
-        <select className="gc-select" aria-label="Type filter" value={type} onChange={(e) => setType(e.target.value as LogType | '')}>
-          <option value="">All types</option>
-          {LOG_TYPES.map((t) => <option key={t} value={t}>{TYPE_STYLE[t].label}</option>)}
-        </select>
+      <div className="gc-toolbar">
+        <ChoiceChips<LogType | ''> scroll options={FILTERS} value={type} onChange={setType} />
       </div>
       {error && <div className="gc-alert gc-alert--danger" style={{ marginBottom: 16 }}>{error}</div>}
       <ol className="gc-log-list">
@@ -49,12 +48,12 @@ export function LogsPage() {
       </ol>
       {!loading && !logs.length && !error && <p className="gc-empty">No logs yet.</p>}
       {hasMore && (
-        <button type="button" className="gc-load-more" disabled={loadingMore} onClick={() => void loadMore()}>
-          {loadingMore ? 'Loading…' : 'Load older logs'}
-        </button>
+        <div className="gc-load-more">
+          <Button disabled={loadingMore} onClick={() => void loadMore()}>{loadingMore ? 'Loading…' : 'Load older logs'}</Button>
+        </div>
       )}
       {showTop && (
-        <button type="button" className="gc-back-top" title="Back to top" aria-label="Back to top" onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}>↑</button>
+        <button type="button" className="gc-back-top" title="Back to top" aria-label="Back to top" onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}><Icon name="up" /></button>
       )}
     </>
   );

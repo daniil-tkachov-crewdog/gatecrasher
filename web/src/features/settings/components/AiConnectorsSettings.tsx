@@ -2,10 +2,10 @@
 // The key is stored encrypted on the server; the browser only sees a masked version.
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Button, Card, PageHeader, TextField } from '@gatecrasher/design';
+import { Button, Card, Icon, PageHeader, Switch, TextField } from '@gatecrasher/design';
 import { api } from '../../../lib/api';
 import { useAiConnector } from '../hooks/useAiConnector';
-import { Checkbox, Hint, ModelSelect, SaveBar, StatusDot } from './common';
+import { Hint, ModelSelect, SaveBar, StatusDot } from './common';
 
 export function AiConnectorsSettings() {
   const [info, setInfo] = useAiConnector();
@@ -42,7 +42,7 @@ export function AiConnectorsSettings() {
 
   return (
     <>
-      <PageHeader title="AI connectors" description="Your OpenAI API key is used for every AI task in the app." actions={<Link to=".."><Button>Back</Button></Link>} />
+      <PageHeader title="AI connectors" description="Your OpenAI API key is used for every AI task in the app." actions={<Link to=".." className="gc-btn"><Icon name="back" />Back</Link>} />
       <Card
         title="OpenAI"
         actions={info && <StatusDot status={busy === 'check' ? 'checking' : info.status} title={info.message} />}
@@ -61,7 +61,7 @@ export function AiConnectorsSettings() {
             <>
               <ModelSelect value={model} onChange={setModel} models={info?.models ?? []} defaultModel="" />
               {!info?.models.length && <Hint>Check the connection to load the models available for your key.</Hint>}
-              <Checkbox label="Let the AI search the web" checked={webSearch} onChange={setWebSearch} />
+              <Switch label="Let the AI search the web" checked={webSearch} onChange={(e) => setWebSearch(e.target.checked)} />
             </>
           )}
           {info?.message && <Hint>{info.message}</Hint>}
