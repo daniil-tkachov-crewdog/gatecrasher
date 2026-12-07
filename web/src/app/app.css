@@ -1,0 +1,25 @@
+.app-shell { display: grid; grid-template-columns: 220px 1fr; min-height: 100%; }
+.app-sidebar { display: flex; flex-direction: column; gap: 24px; padding: 20px 12px; background: var(--surface); border-right: 1px solid var(--border); position: sticky; top: 0; height: 100vh; }
+.app-sidebar nav { display: flex; flex-direction: column; gap: 2px; flex: 1; }
+.brand { font-weight: 700; font-size: 18px; padding: 0 10px; }
+.nav-link { padding: 8px 10px; border-radius: var(--r-sm); color: var(--muted); }
+.nav-link:hover { background: var(--surface-2); color: var(--text); }
+.nav-link--active { background: var(--surface-2); color: var(--text); }
+.app-main { padding: 32px 40px; max-width: 1200px; width: 100%; }
+
+.landing { min-height: 100%; display: flex; flex-direction: column; }
+.landing-header { display: flex; justify-content: space-between; align-items: center; padding: 20px 40px; border-bottom: 1px solid var(--border); }
+.landing-hero { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 20px; padding: 80px 24px; }
+.landing-hero h1 { font-size: 44px; max-width: 760px; line-height: 1.15; }
+.landing-hero p { color: var(--muted); font-size: 18px; max-width: 620px; margin: 0; }
+.landing-footer { padding: 20px 40px; color: var(--muted); border-top: 1px solid var(--border); font-size: 12px; }
+
+.auth-wrap { min-height: 100%; display: grid; place-items: center; padding: 24px; }
+.auth-wrap .gc-card { width: 100%; max-width: 380px; }
+
+@media (max-width: 760px) {
+  .app-shell { grid-template-columns: 1fr; }
+  .app-sidebar { position: static; height: auto; flex-direction: row; overflow-x: auto; align-items: center; }
+  .app-sidebar nav { flex-direction: row; }
+  .app-main { padding: 20px; }
+}

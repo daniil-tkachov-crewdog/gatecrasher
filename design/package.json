@@ -1,1 +1,9 @@
-{ "name": "@gatecrasher/design", "private": true, "type": "module", "main": "src/index.ts", "scripts": { "build": "tsc -b" } }
+{
+  "name": "@gatecrasher/design",
+  "private": true,
+  "type": "module",
+  "main": "src/index.ts",
+  "exports": { ".": "./src/index.ts", "./styles.css": "./src/styles/global.css" },
+  "peerDependencies": { "react": "^19.0.0" },
+  "scripts": { "build": "tsc --noEmit" }
+}

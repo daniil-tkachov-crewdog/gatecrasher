@@ -1,2 +1,6 @@
-// Root component: providers + router outlet.
-export {};
+import { RouterProvider } from 'react-router-dom';
+import { router } from './router';
+
+export function App() {
+  return <RouterProvider router={router} />;
+}
