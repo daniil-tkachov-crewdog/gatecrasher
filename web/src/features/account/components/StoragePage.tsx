@@ -1,57 +1,44 @@
-// Account → Storage: three folders — CVs (opens the PDF), Reports (opens the full report), Accounts (website accounts
-// made by the "Create an account" step). Ported from Job Spammer StorageScreen.tsx; PDFs open in the browser's own viewer.
+// Account → Storage: two folders — Reports (opens the full report), Accounts (website accounts made by the
+// "Create an account" step). Ported from Job Spammer StorageScreen.tsx. Saved CVs live in the CV tab.
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Button, EmptyState, Icon, Modal, PageHeader } from '@gatecrasher/design';
-import type { CvFile, SiteAccount, SiteAccountStatus } from '@gatecrasher/scripts/contracts';
+import type { SiteAccount, SiteAccountStatus } from '@gatecrasher/scripts/contracts';
 import { api, type StoredReport } from '../../../lib/api';
 import { ExternalLink, OutcomeBadge, ReportView } from '../../dashboard/components/ReportView';
 
 const ACCOUNT_STATUS: Record<SiteAccountStatus, string> = { created: 'Account created', password_reset: 'Password reset', logged_in: 'Logged in' };
 const when = (ms: number) => new Date(ms).toLocaleString();
 
-type Folder = 'cvs' | 'reports' | 'accounts';
+type Folder = 'reports' | 'accounts';
 
 export function StoragePage() {
-  const [folder, setFolder] = useState<Folder>('cvs');
-  const [cvs, setCvs] = useState<CvFile[] | null>(null);
+  const [folder, setFolder] = useState<Folder>('reports');
   const [reports, setReports] = useState<StoredReport[] | null>(null);
   const [accounts, setAccounts] = useState<SiteAccount[] | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [openCv, setOpenCv] = useState<{ file: CvFile; url?: string; error?: string } | null>(null);
   const [openReport, setOpenReport] = useState<StoredReport | null>(null);
 
   const load = () => {
     setError(null);
     const fail = (e: Error) => setError(e.message);
-    api.account.cvs().then(setCvs, fail);
     api.account.reports().then(setReports, fail);
     api.account.accounts().then(setAccounts, fail);
   };
   useEffect(load, []);
 
-  const viewCv = async (file: CvFile) => {
-    setOpenCv({ file });
-    try {
-      setOpenCv({ file, url: (await api.account.cvUrl(file.id)).url });
-    } catch (e) {
-      setOpenCv({ file, error: e instanceof Error ? e.message : 'Could not open the file.' });
-    }
-  };
-
   const folders = [
-    { id: 'cvs', label: 'CVs', count: cvs?.length },
     { id: 'reports', label: 'Reports', count: reports?.length },
     { id: 'accounts', label: 'Accounts', count: accounts?.length },
   ] as const;
 
-  const list = folder === 'cvs' ? cvs : folder === 'reports' ? reports : accounts;
+  const list = folder === 'reports' ? reports : accounts;
 
   return (
     <>
       <PageHeader
         title="Storage"
-        description="Generated CVs, workflow reports and website accounts."
+        description="Workflow reports and website accounts."
         actions={<><Button onClick={load}>Refresh</Button><Link to=".." className="gc-btn"><Icon name="back" />Back</Link></>}
       />
       <div className="gc-row" style={{ gap: 8, marginBottom: 16 }}>
@@ -69,29 +56,13 @@ export function StoragePage() {
         <EmptyState>Loading…</EmptyState>
       ) : list.length === 0 ? (
         <div className="gc-card gc-muted">
-          {folder === 'cvs'
-            ? 'No CVs generated yet.'
-            : folder === 'reports'
-              ? 'No reports yet. A report is saved here each time a workflow run finishes.'
-              : 'No accounts yet. Websites where the "Create an account" step creates or uses an account appear here.'}
+          {folder === 'reports'
+            ? 'No reports yet. A report is saved here each time a workflow run finishes.'
+            : 'No accounts yet. Websites where the "Create an account" step creates or uses an account appear here.'}
         </div>
       ) : (
         <div className="gc-table-wrap gc-table-scroll">
           <table className="gc-table" style={{ minWidth: 560 }}>
-            {folder === 'cvs' && (
-              <>
-                <thead><tr><th>CV file</th><th>Job description</th><th>Created</th></tr></thead>
-                <tbody>
-                  {cvs!.map((f) => (
-                    <tr key={f.id}>
-                      <td><button type="button" className="gc-link gc-truncate" onClick={() => void viewCv(f)}>{f.fileName}</button></td>
-                      <td className="gc-muted"><div className="gc-truncate" title={f.jobDescription}>{f.jobDescription || '—'}</div></td>
-                      <td className="gc-muted gc-nowrap">{when(f.createdAt)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </>
-            )}
             {folder === 'reports' && (
               <>
                 <thead><tr><th>Report file</th><th>Summary</th><th>Finished</th></tr></thead>
@@ -138,22 +109,6 @@ export function StoragePage() {
         </Modal>
       )}
 
-      {openCv && (
-        <Modal
-          title={openCv.file.fileName}
-          onClose={() => setOpenCv(null)}
-          wide
-          footer={openCv.url && <a className="gc-btn" href={openCv.url} target="_blank" rel="noopener noreferrer">Open in new tab</a>}
-        >
-          {openCv.error ? (
-            <p className="gc-error-text">{openCv.error}</p>
-          ) : openCv.url ? (
-            <iframe className="gc-pdf-frame" src={openCv.url} title={openCv.file.fileName} />
-          ) : (
-            <EmptyState>Loading…</EmptyState>
-          )}
-        </Modal>
-      )}
     </>
   );
 }

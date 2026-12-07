@@ -4,7 +4,7 @@ import { Icon, PageHeader } from '@gatecrasher/design';
 
 const MENU = [
   { to: 'personal', label: 'Personal Information', description: 'Answers to personal questions in application forms.' },
-  { to: 'storage', label: 'Storage', description: 'Generated CVs, workflow reports and website accounts.' },
+  { to: 'storage', label: 'Storage', description: 'Workflow reports and website accounts.' },
 ];
 
 export function AccountPage() {
