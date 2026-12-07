@@ -1,0 +1,2 @@
+# Supabase local config. Regenerate with `supabase init --workdir database` if needed.
+project_id = "gatecrasher"

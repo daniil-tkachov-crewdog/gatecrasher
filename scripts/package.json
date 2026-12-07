@@ -1,0 +1,7 @@
+{
+  "name": "@gatecrasher/scripts",
+  "private": true,
+  "type": "module",
+  "main": "src/index.ts",
+  "scripts": { "build": "tsc -b", "test": "vitest run" }
+}
