@@ -17,7 +17,9 @@
     "test": "npm test -w scripts",
     "db:start": "supabase start --workdir database",
     "db:reset": "supabase db reset --workdir database",
-    "db:types": "supabase gen types typescript --local --workdir database > database/types/database.types.ts"
+    "db:types": "supabase gen types typescript --project-id pxltdkohbewkgfpiepgk > database/types/database.types.ts",
+    "db:link": "supabase link --project-ref pxltdkohbewkgfpiepgk --workdir database",
+    "db:push": "supabase db push --workdir database"
   },
   "engines": {
     "node": ">=22"

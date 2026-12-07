@@ -1,7 +1,7 @@
 // Loads and validates environment configuration once at startup. Fails fast on missing keys.
 export interface Config {
   supabaseUrl: string;
-  supabaseServiceRoleKey: string;
+  supabaseSecretKey: string;
   aiApiKey: string;
 }
 
@@ -13,7 +13,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   };
   return {
     supabaseUrl: need('SUPABASE_URL'),
-    supabaseServiceRoleKey: need('SUPABASE_SERVICE_ROLE_KEY'),
+    supabaseSecretKey: need('SUPABASE_SECRET_KEY'),
     aiApiKey: need('AI_API_KEY'),
   };
 }
