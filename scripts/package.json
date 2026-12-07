@@ -11,7 +11,8 @@
     "./email": "./src/email/index.ts",
     "./cv": "./src/cv/index.ts",
     "./database": "./src/database/index.ts",
-    "./job-search": "./src/job-search/index.ts"
+    "./job-search": "./src/job-search/index.ts",
+    "./pipeline": "./src/pipeline/index.ts"
   },
   "scripts": {
     "build": "tsc -p tsconfig.json",

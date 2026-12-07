@@ -5,4 +5,5 @@ export { validateCv } from './functions/validate-cv';
 export { renderCvPdf, cvToHtml } from './functions/render-cv-pdf';
 export { saveCv, cvFileName, CV_MAX_AGE_MS } from './functions/save-cv';
 export { purgeExpiredCvs, removeCvAfterApplication } from './functions/purge-cvs';
+export { generateCv } from './functions/generate-cv';
 export type * from './types';

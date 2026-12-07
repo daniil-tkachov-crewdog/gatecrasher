@@ -17,12 +17,14 @@ import type {
   FormFieldsSettings,
   JobSource,
   LogEntry,
+  SearchCriteria,
   LogType,
   PdfCvSettings,
   PersonalInfo,
   SearchProcess,
   SiteAccount,
   WorkflowReport,
+  WorkflowStatus,
   WorkflowTextSetting,
 } from '@gatecrasher/scripts/contracts';
 import { supabase } from './supabase';
@@ -108,6 +110,18 @@ export const api = {
     profile: () => get<CVProfile>('/cv/profile'),
     saveProfile: (p: CVProfile) => put<CVProfile>('/cv/profile', p),
   },
+  workflow: {
+    dashboard: () => get<Partial<SearchCriteria>>('/workflow/dashboard'),
+    saveDashboard: (c: SearchCriteria) => put<Partial<SearchCriteria>>('/workflow/dashboard', c),
+    status: () => get<WorkflowState>('/workflow/status'),
+    start: (c: SearchCriteria) => post<WorkflowState>('/workflow/start', c),
+    enqueue: (jobTitle: string) => post<WorkflowState>('/workflow/enqueue', { jobTitle }),
+    pause: () => post<WorkflowState>('/workflow/pause'),
+    resume: () => post<WorkflowState>('/workflow/resume'),
+    stop: () => post<WorkflowState>('/workflow/stop'),
+    lastReport: () => get<StoredReport | null>('/workflow/last-report'),
+    suggestTitles: (titles: string[]) => post<{ titles: string[] }>('/workflow/suggest-titles', { titles }).then((r) => r.titles),
+  },
   logs: {
     list: (before?: string, type?: LogType) => {
       const q = new URLSearchParams();
@@ -125,6 +139,13 @@ export const api = {
     sync: () => post<DbState>('/database/sync', {}),
   },
 };
+
+/** Dashboard workflow status: job title running now and the queue. */
+export interface WorkflowState {
+  status: WorkflowStatus;
+  current: string;
+  queue: string[];
+}
 
 /** A saved workflow report with its file title. */
 export type StoredReport = WorkflowReport & { title: string };

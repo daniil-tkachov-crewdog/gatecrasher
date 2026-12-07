@@ -5,6 +5,7 @@ import { accountRoutes } from './account.js';
 import { cvRoutes } from './cv.js';
 import { databaseRoutes } from './database.js';
 import { logsRoutes } from './logs.js';
+import { workflowRoutes } from './workflow.js';
 
 /** All backend endpoints live under /api. Pipeline routes (job search, CV, applications) go here. */
 export const apiRoutes: FastifyPluginAsync = async (app) => {
@@ -23,4 +24,5 @@ export const apiRoutes: FastifyPluginAsync = async (app) => {
   await app.register(cvRoutes, { prefix: '/cv' });
   await app.register(databaseRoutes, { prefix: '/database' });
   await app.register(logsRoutes, { prefix: '/logs' });
+  await app.register(workflowRoutes, { prefix: '/workflow' });
 };

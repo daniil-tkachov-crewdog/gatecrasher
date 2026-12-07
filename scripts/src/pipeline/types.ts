@@ -1,16 +1,87 @@
-import type { Logger } from '../shared';
+// Contracts of the workflow engine (Dashboard → Start). The server builds a WorkflowContext per run; the steps in
+// job-search/ and cv/ only use what it gives them (logs, AI, settings, browser page, database).
+import type { Page } from 'playwright-core';
+import type { JsonFormat } from '../shared/ai';
+import type { Db } from '../shared/db';
+import type {
+  AiModelSettings,
+  CandidateDataSettings,
+  CVProfile,
+  DbEntry,
+  EntryDataSettings,
+  FilterStepSettings,
+  JobSource,
+  LogType,
+  PdfCvSettings,
+  TaskOutcome,
+  WorkflowTextSetting,
+} from '../shared/contracts';
 
-export type StageName = 'job-search' | 'cv' | 'application';
-
-export interface RunContext {
-  runId: string;
-  userId: string;
-  logger: Logger;
-  signal: AbortSignal;
+export interface StepLog {
+  /** Stamps the end time. Optional new message/details replace the current ones. No-op if already ended. */
+  end(outcome?: TaskOutcome, update?: { message?: string; details?: string }): Promise<void>;
 }
 
-/** Every stage is a pure input -> output unit so it can be run, retried and tested in isolation. */
-export interface Stage<I, O> {
-  name: StageName;
-  run(input: I, ctx: RunContext): Promise<O>;
+export interface WorkflowLog {
+  add(type: LogType, message: string, details?: string): Promise<void>;
+  /** Timed entry (the Logs tab counts its duration until `end()`). */
+  task(type: LogType, message: string, details?: string): Promise<StepLog>;
+}
+
+export interface AiAnswer {
+  model: string;
+  output: string;
+  webSearch: boolean;
+}
+
+export interface AiAskOptions {
+  format?: JsonFormat;
+  /** '' / undefined = AI connector model. */
+  model?: string;
+  webSearch?: boolean;
+}
+
+/** Settings read once when a run starts. */
+export interface WorkflowSettingsData {
+  source: JobSource;
+  entryData: EntryDataSettings;
+  candidateData: CandidateDataSettings;
+  pdfCv: PdfCvSettings;
+  filter: FilterStepSettings;
+  texts: Record<WorkflowTextSetting, string>;
+  aiOptions: Record<WorkflowTextSetting, AiModelSettings>;
+  cvProfile: CVProfile | null;
+}
+
+export interface WorkflowContext {
+  userId: string;
+  db: Db;
+  signal: AbortSignal;
+  /** Waits while paused. False = the run was stopped. */
+  checkpoint(): Promise<boolean>;
+  log: WorkflowLog;
+  /** One AI call with the user's connector (stopped with the run). */
+  ai(prompt: string, opts?: AiAskOptions): Promise<AiAnswer>;
+  settings: WorkflowSettingsData;
+  /** Headless browser tab of this run (opened on first use, closed when the run ends). */
+  page(): Promise<Page>;
+  /** Database tab entries (company_sources). */
+  databaseEntries(): Promise<DbEntry[]>;
+}
+
+/** A job advert found by the Job Search stage. */
+export interface JobAdvert {
+  url: string;
+  company: string;
+  /** Job title / location from the page, '' if unknown. */
+  title: string;
+  location: string;
+}
+
+/** Company / agency website from "Identify job sources". */
+export interface SourceCompany {
+  name: string;
+  domain: string;
+  /** Direct careers/jobs page URL ('' if the AI gave none). */
+  careersUrl: string;
 }

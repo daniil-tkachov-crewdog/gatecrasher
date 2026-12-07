@@ -1,0 +1,150 @@
+// Helpers shared by the job search steps: plain GET, HTML → text / title / links / JobPosting data, title matching,
+// a small worker pool and JSON extraction from AI answers. Ported from Job Spammer steps/scriptedFilter.ts + jobSources.ts.
+export const USER_AGENT = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36';
+
+export const JOB_URL_RE = /(job|career|vacanc|position|opening|role|recruit|hiring|opportunit)/i;
+export const JUNK_URL_RE =
+  /(terms|privacy|cookie|legal|polic|accessibility|sitemap|login|log-in|signin|sign-in|register|signup|sign-up|blog|news|press|investor|modern-slavery|contact|about-us)/i;
+export const FILE_RE = /\.(pdf|docx?|xlsx?|pptx?|zip|jpe?g|png|gif|svg|webp|ico|mp4|mp3|css|js|json|xml|rss|txt)$/i;
+const STOP_WORDS = new Set(['and', 'or', 'of', 'the', 'a', 'an', 'to', 'for', 'in', 'at', '&', '-', '/']);
+
+export const errText = (err: unknown): string => (err instanceof Error ? err.message : String(err));
+const escapeRe = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/** GET with a time limit; throws on HTTP errors. */
+export async function getPage(url: string, signal: AbortSignal, timeoutMs: number): Promise<{ html: string; type: string }> {
+  const res = await fetch(url, {
+    headers: { 'User-Agent': USER_AGENT, Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8' },
+    redirect: 'follow',
+    signal: AbortSignal.any([signal, AbortSignal.timeout(timeoutMs)]),
+  });
+  if (!res.ok) {
+    void res.body?.cancel();
+    throw new Error(`HTTP ${res.status}`);
+  }
+  return { html: await res.text(), type: res.headers.get('content-type') ?? '' };
+}
+
+export function decodeEntities(s: string): string {
+  return s
+    .replace(/&nbsp;/gi, ' ')
+    .replace(/&amp;/gi, '&')
+    .replace(/&lt;/gi, '<')
+    .replace(/&gt;/gi, '>')
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;|&apos;/gi, "'")
+    .replace(/&#(\d+);/g, (_m, n: string) => String.fromCharCode(Number(n)));
+}
+
+export function pageText(html: string): string {
+  return decodeEntities(html.replace(/<(script|style|noscript|svg|template)[\s\S]*?<\/\1>/gi, ' ').replace(/<[^>]+>/g, ' '))
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+export function pageTitleOf(html: string): string {
+  const m = html.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
+  return m?.[1] ? decodeEntities(m[1]).replace(/\s+/g, ' ').trim() : '';
+}
+
+export function hrefsOf(html: string): string[] {
+  return [...html.matchAll(/<a\b[^>]*?\bhref\s*=\s*["']([^"']+)["']/gi)].map((m) => decodeEntities(m[1] ?? ''));
+}
+
+/** Google's job data (schema.org JobPosting) from the page, if any. */
+export function jobPostingOf(html: string): { title: string; location: string } | null {
+  for (const m of html.matchAll(/<script[^>]*application\/ld\+json[^>]*>([\s\S]*?)<\/script>/gi)) {
+    let data: unknown;
+    try {
+      data = JSON.parse((m[1] ?? '').trim());
+    } catch {
+      continue;
+    }
+    const stack: unknown[] = [data];
+    while (stack.length) {
+      const node = stack.pop();
+      if (Array.isArray(node)) stack.push(...node);
+      else if (node && typeof node === 'object') {
+        const o = node as Record<string, unknown>;
+        const type = o['@type'];
+        if (type === 'JobPosting' || (Array.isArray(type) && type.includes('JobPosting'))) {
+          return {
+            title: String(o.title ?? ''),
+            location: `${JSON.stringify(o.jobLocation ?? '')} ${JSON.stringify(o.applicantLocationRequirements ?? '')} ${String(o.jobLocationType ?? '')}`,
+          };
+        }
+        if (o['@graph']) stack.push(o['@graph']);
+      }
+    }
+  }
+  return null;
+}
+
+/** Index of the first job title word in the text if every meaningful title word is present, else -1. Empty title = 0. */
+export function titleMatcher(jobTitle: string): (text: string) => number {
+  const words = jobTitle.toLowerCase().split(/[\s,/&()-]+/).filter((w) => w && !STOP_WORDS.has(w));
+  if (!words.length) return () => 0;
+  const res = words.map((w) => new RegExp(`\\b${escapeRe(w)}`, 'i'));
+  const first = new RegExp(`\\b${escapeRe(words[0]!)}`, 'i');
+  return (text) => (res.every((r) => r.test(text)) ? Math.max(0, text.search(first)) : -1);
+}
+
+/** `chars` of text starting a little before the job title (or from the start if the title is not found). */
+export function snippetOf(text: string, titleAt: (t: string) => number, chars: number): string {
+  const start = Math.max(0, Math.max(0, titleAt(text)) - 200);
+  return text.slice(start, start + chars);
+}
+
+/** Runs `fn` over `items`, `limit` at a time. Stops starting new items once `signal` is aborted. */
+export async function pool<T>(items: T[], limit: number, signal: AbortSignal, fn: (item: T) => Promise<void>): Promise<void> {
+  let next = 0;
+  const worker = async (): Promise<void> => {
+    while (next < items.length && !signal.aborted) await fn(items[next++]!);
+  };
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
+}
+
+function balancedBlock(text: string, open: string): string | null {
+  const close = open === '{' ? '}' : ']';
+  const start = text.indexOf(open);
+  if (start < 0) return null;
+  let depth = 0;
+  let inStr = false;
+  for (let i = start; i < text.length; i++) {
+    const ch = text[i];
+    if (inStr) {
+      if (ch === '\\') i++;
+      else if (ch === '"') inStr = false;
+    } else if (ch === '"') inStr = true;
+    else if (ch === open) depth++;
+    else if (ch === close && --depth === 0) return text.slice(start, i + 1);
+  }
+  return null;
+}
+
+/** Finds the JSON in an AI answer: whole text, a ```json block, or the first balanced {...} / [...] block. */
+export function extractJson(output: string): unknown {
+  const tries: string[] = [output.trim()];
+  const fenced = output.match(/```(?:json)?\s*([\s\S]*?)```/i);
+  if (fenced?.[1]) tries.push(fenced[1].trim());
+  for (const open of ['{', '[']) {
+    const block = balancedBlock(output, open);
+    if (block) tries.push(block);
+  }
+  for (const t of tries) {
+    try {
+      return JSON.parse(t);
+    } catch {
+      /* next candidate */
+    }
+  }
+  throw new Error('No valid JSON found in the AI answer');
+}
+
+/** "Fail" label with model info for AI log lines. */
+export const aiLabel = (res: { model: string; webSearch: boolean }): string => `${res.model}${res.webSearch ? ', web search on' : ''}`;
+
+/** Per-step AI overrides: empty model / null web search = the AI connector's saved value. */
+export function stepAi(o: { model: string; webSearch: boolean | null } | undefined): { model?: string; webSearch?: boolean } {
+  return { ...(o?.model ? { model: o.model } : {}), ...(typeof o?.webSearch === 'boolean' ? { webSearch: o.webSearch } : {}) };
+}

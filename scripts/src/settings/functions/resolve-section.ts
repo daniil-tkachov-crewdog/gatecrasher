@@ -2,6 +2,9 @@ import {
   CV_RETENTION_OPTIONS,
   EMAIL_PROVIDERS,
   JOB_SOURCE_OPTIONS,
+  JOB_TYPE_OPTIONS,
+  SEARCH_PROCESS_OPTIONS,
+  SENIORITY_OPTIONS,
   type AiCallSettings,
   type AiModelSettings,
 } from '../../shared/contracts';
@@ -82,7 +85,21 @@ const RESOLVERS: { [K in SettingsSection]: (s: Obj) => SettingsSections[K] } = {
       messages: Array.isArray(s.messages) ? (s.messages as SettingsSections['email_connector']['messages']) : d.messages,
     };
   },
-  dashboard: (s) => s as SettingsSections['dashboard'],
+  dashboard: (s) => {
+    const strList = (v: unknown, max = 50): string[] =>
+      [...new Set((Array.isArray(v) ? v : []).filter((x): x is string => typeof x === 'string').map((x) => x.trim().slice(0, 200)).filter(Boolean))].slice(0, max);
+    const pickList = <T extends string>(v: unknown, allowed: readonly T[]): T[] => strList(v).filter((x): x is T => allowed.includes(x as T));
+    return {
+      jobTitles: strList(s.jobTitles),
+      location: str(s.location, '').slice(0, 300),
+      companies: strList(s.companies, 200),
+      jobTypes: pickList(s.jobTypes, JOB_TYPE_OPTIONS.map((o) => o.value)),
+      seniority: pickList(s.seniority, SENIORITY_OPTIONS.map((o) => o.value)),
+      sector: str(s.sector, '').slice(0, 300),
+      companyCount: int(s.companyCount, 10, 1, 100),
+      searchProcess: oneOf(s.searchProcess, SEARCH_PROCESS_OPTIONS.map((o) => o.value), 'ai'),
+    };
+  },
   cv_profile: (s) => {
     const d = DEFAULTS.cv_profile;
     const text = (k: 'name' | 'phone' | 'email' | 'linkedin' | 'location' | 'nationality' | 'education' | 'certificates' | 'languages', max = 5000) => str(s[k], d[k]).slice(0, max);
