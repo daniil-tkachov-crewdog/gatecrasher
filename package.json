@@ -3,15 +3,21 @@
   "private": true,
   "version": "0.1.0",
   "description": "Web version of Job Spammer Pro.",
-  "workspaces": ["design", "web", "scripts"],
+  "workspaces": [
+    "design",
+    "web",
+    "scripts"
+  ],
   "scripts": {
     "dev": "npm run dev -w web",
-    "build": "npm run build -w design && npm run build -w scripts && npm run build -w web",
-    "typecheck": "tsc -b",
+    "build": "npm run build -w web",
+    "typecheck": "npm run typecheck --workspaces --if-present",
     "test": "npm test -w scripts",
     "db:start": "supabase start --workdir database",
     "db:reset": "supabase db reset --workdir database",
     "db:types": "supabase gen types typescript --local --workdir database > database/types/database.types.ts"
   },
-  "engines": { "node": ">=22" }
+  "engines": {
+    "node": ">=22"
+  }
 }

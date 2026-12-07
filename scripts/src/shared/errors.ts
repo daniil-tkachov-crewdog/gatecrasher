@@ -12,7 +12,7 @@ export class PipelineError extends Error {
     readonly code: ErrorCode,
     message: string,
     readonly retryable = false,
-    readonly cause?: unknown,
+    override readonly cause?: unknown,
   ) {
     super(message);
     this.name = 'PipelineError';
