@@ -4,7 +4,7 @@
 // button that opens its pop-up. UI only: the backend steps are unchanged.
 import { useEffect, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
-import { Button, EmptyState, Modal, PageHeader } from '@gatecrasher/design';
+import { Button, EmptyState, Icon, Modal, PageHeader } from '@gatecrasher/design';
 import { JOB_SOURCE_OPTIONS, type AiConnectorInfo, type JobSource } from '@gatecrasher/scripts/contracts';
 import { api, type WorkflowSettingsBundle } from '../../../lib/api';
 import { useAiConnector } from '../hooks/useAiConnector';
@@ -151,7 +151,7 @@ export function WorkflowSettings() {
     api.settings.email().then((i) => setMailbox(i.hasPassword ? i.email : ''), () => undefined);
   }, []);
 
-  const header = <PageHeader title="Workflow" description="How the app finds jobs, generates CVs and applies." actions={<Link to=".."><Button>Back</Button></Link>} />;
+  const header = <PageHeader title="Workflow" description="How the app finds jobs, generates CVs and applies." actions={<Link to=".." className="gc-btn"><Icon name="back" />Back</Link>} />;
   if (!settings) return <>{header}<EmptyState>{error ?? 'Loading…'}</EmptyState></>;
 
   const s = settings;

@@ -2,7 +2,7 @@
 // Toolbar: type filter, Sync (re-scrape all non-frozen), Delete / Freeze (ticked rows), Add (pop-up, then scrape).
 // While anything is being scraped the state is polled. Ported from Job Spammer ui/features/database/DatabaseScreen.tsx.
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Button, Modal, PageHeader } from '@gatecrasher/design';
+import { Button, Icon, Modal, PageHeader } from '@gatecrasher/design';
 import { JOB_SOURCE_OPTIONS, type DbEntry, type DbEntryInput, type DbState, type JobSource } from '@gatecrasher/scripts/contracts';
 import { api } from '../../lib/api';
 import { AddSourcesModal } from './components/AddSourcesModal';
@@ -92,22 +92,22 @@ export function DatabasePage() {
         </select>
         <span style={{ flex: 1 }} />
         <Button disabled={!state.entries.length || busy} onClick={() => void apply(api.database.sync())}>
-          {busy ? `Syncing (${state.syncing.length})…` : '↻ Sync'}
+          <Icon name="sync" />{busy ? `Syncing (${state.syncing.length})…` : 'Sync'}
         </Button>
-        <Button variant={chosen.length ? 'danger' : 'default'} disabled={!chosen.length} onClick={() => void remove()}>Delete</Button>
         <Button disabled={!chosen.length} onClick={() => void apply(api.database.setFrozen(chosen.map((e) => e.id), !allFrozen))}>
-          ❄ {allFrozen ? 'Unfreeze' : 'Freeze'}
+          {allFrozen ? 'Unfreeze' : 'Freeze'}
         </Button>
-        <Button variant="primary" onClick={() => setAdding(true)}>+ Add</Button>
+        <Button variant="danger" disabled={!chosen.length} onClick={() => void remove()}>Delete</Button>
+        <Button variant="primary" onClick={() => setAdding(true)}><Icon name="plus" />Add</Button>
       </div>
 
       {error && <div className="gc-alert gc-alert--danger" style={{ marginBottom: 16 }}>{error}</div>}
 
-      <div className="gc-table-wrap">
-        <table className="gc-table gc-table--fixed">
+      <div className="gc-table-wrap gc-table-scroll">
+        <table className="gc-table gc-table--fixed" style={{ minWidth: 720 }}>
           <thead>
             <tr>
-              <th style={{ width: 40 }}>
+              <th style={{ width: 56 }}>
                 <input type="checkbox" aria-label="Select all" checked={allTicked} disabled={!rows.length} onChange={() => setSelected(allTicked ? new Set() : new Set(rows.map((r) => r.id)))} />
               </th>
               <th>Company name</th>
@@ -121,7 +121,7 @@ export function DatabasePage() {
             {rows.map((e) => (
               <tr key={e.id} className={`${e.frozen ? 'gc-row--frozen' : ''} ${selected.has(e.id) ? 'gc-row--selected' : ''}`}>
                 <td><input type="checkbox" aria-label={`Select ${e.name}`} checked={selected.has(e.id)} onChange={() => toggle(e.id)} /></td>
-                <td title={e.name}>{e.frozen && '❄ '}{e.name}</td>
+                <td title={e.name} style={{ fontWeight: 500 }}>{e.name}{e.frozen && <span className="gc-muted" style={{ fontWeight: 400 }}> · frozen</span>}</td>
                 <td><LinkCell url={`https://${e.domain}`} /></td>
                 <td><LinkCell url={e.careersUrl} /></td>
                 <td>

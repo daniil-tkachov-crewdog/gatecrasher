@@ -1,7 +1,7 @@
 // CV tab: the user's base profile (contacts, experience blocks, skills, education, certificates, languages,
 // career change mode) used to generate a tailored CV for each job. Ported from Job Spammer CVScreen.tsx.
 import { useEffect, useState } from 'react';
-import { Button, Card, ChipInput, EmptyState, PageHeader, Switch, TextArea, TextField } from '@gatecrasher/design';
+import { Button, Card, ChipInput, EmptyState, Icon, PageHeader, Switch, TextArea, TextField } from '@gatecrasher/design';
 import type { CVExperience, CVProfile } from '@gatecrasher/scripts/contracts';
 import { api } from '../../lib/api';
 
@@ -73,7 +73,7 @@ export function CvPage() {
     <>
       {header}
       <div className="gc-stack" style={{ gap: 24 }}>
-        <Card>
+        <Card title="Details">
           <div className="gc-grid-2">
             <div className="gc-field"><TextField label="Name *" {...field('name')} /><Err msg={errors.name} /></div>
             <div className="gc-field"><TextField label="Phone number *" type="tel" {...field('phone')} /><Err msg={errors.phone} /></div>
@@ -111,29 +111,29 @@ export function CvPage() {
               </div>
             </Card>
           ))}
-          <button type="button" className="gc-add-block" onClick={() => update({ experience: [...p.experience, EMPTY_EXPERIENCE] })}>+ Add previous company</button>
+          <button type="button" className="gc-add-block" onClick={() => update({ experience: [...p.experience, EMPTY_EXPERIENCE] })}><Icon name="plus" />Add previous company</button>
         </section>
 
         <Card title="Skills" description="Every skill you add goes on the CV. AI adds more skills on top for each job.">
           <ChipInput label="Skill" placeholder="e.g. Project management" values={p.skills} onChange={(skills) => update({ skills })} />
         </Card>
 
-        <Card>
+        <Card title="More">
           <div className="gc-stack">
             <TextArea label="Education" {...field('education')} />
             <TextArea label="Certificates" {...field('certificates')} />
             <TextArea label="Languages" rows={2} {...field('languages')} />
-            <div title={CAREER_CHANGE_HELP}>
-              <Switch label="Career change mode ⓘ" checked={p.careerChangeMode} onChange={(e) => update({ careerChangeMode: e.target.checked })} />
-            </div>
-            <span className="gc-hint">{CAREER_CHANGE_HELP}</span>
           </div>
+        </Card>
+
+        <Card>
+          <Switch label="Career change mode" hint={CAREER_CHANGE_HELP} checked={p.careerChangeMode} onChange={(e) => update({ careerChangeMode: e.target.checked })} />
         </Card>
 
         <div className="gc-row" style={{ justifyContent: 'flex-end' }}>
           {saveError && <span className="gc-error-text">{saveError}</span>}
           {Object.values(errors).some(Boolean) && <span className="gc-error-text">Fill in the required fields.</span>}
-          {state === 'saved' && <span className="gc-text--success">✓ Saved</span>}
+          {state === 'saved' && <span className="gc-text--success">Saved</span>}
           <Button variant="primary" onClick={() => void save()} disabled={state === 'saving'}>{state === 'saving' ? 'Saving…' : 'Save'}</Button>
         </div>
       </div>

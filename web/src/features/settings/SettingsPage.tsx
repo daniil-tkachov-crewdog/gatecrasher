@@ -1,6 +1,6 @@
 // Settings tab: menu of sections (Workflow, AI connectors, Email Connector); each opens on its own route.
 import { Link } from 'react-router-dom';
-import { PageHeader } from '@gatecrasher/design';
+import { Icon, PageHeader } from '@gatecrasher/design';
 
 const MENU = [
   { to: 'workflow', label: 'Workflow', description: 'How the app finds jobs, generates CVs and applies.' },
@@ -19,7 +19,7 @@ export function SettingsPage() {
               <span className="gc-menu-item__label">{m.label}</span>
               <span className="gc-muted gc-menu-item__desc">{m.description}</span>
             </span>
-            <span className="gc-muted" aria-hidden>›</span>
+            <span className="gc-muted"><Icon name="forward" size={20} /></span>
           </Link>
         ))}
       </div>

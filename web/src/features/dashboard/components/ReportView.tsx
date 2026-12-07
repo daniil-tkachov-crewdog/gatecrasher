@@ -73,6 +73,7 @@ export function ReportView({ report, title }: { report: WorkflowReport; title?: 
         <OutcomeBadge outcome={report.outcome} />
       </div>
 
+
       <div className="gc-grid-4">
         <Stat label="Companies with jobs" value={`${stats.companiesWithJobs}/${stats.companies}`} />
         <Stat label="Job adverts" value={stats.jobAdverts} />
@@ -85,8 +86,8 @@ export function ReportView({ report, title }: { report: WorkflowReport; title?: 
       </div>
 
       {report.jobs.length > 0 ? (
-        <div className="gc-table-wrap">
-          <table className="gc-table" style={{ tableLayout: 'fixed' }}>
+        <div className="gc-table-wrap gc-table-scroll">
+          <table className="gc-table" style={{ tableLayout: 'fixed', minWidth: 560 }}>
             <thead>
               <tr><th style={{ width: '20%' }}>Company</th><th style={{ width: '25%' }}>Home page</th><th>Job advert</th></tr>
             </thead>

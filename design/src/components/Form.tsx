@@ -34,11 +34,11 @@ export function Select({ label, options, ...rest }: Labeled & { options: string[
   );
 }
 
-export function Switch({ label, ...rest }: Labeled & InputHTMLAttributes<HTMLInputElement>) {
+export function Switch({ label, hint, ...rest }: Labeled & { hint?: string } & InputHTMLAttributes<HTMLInputElement>) {
   return (
     <label className="gc-switch">
-      <span>{label}</span>
-      <input type="checkbox" {...rest} />
+      <span className="gc-switch__text">{label}{hint && <span className="gc-switch__hint">{hint}</span>}</span>
+      <input type="checkbox" role="switch" {...rest} />
     </label>
   );
 }

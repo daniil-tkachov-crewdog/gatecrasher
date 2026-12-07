@@ -1,7 +1,7 @@
 // "Suggest job titles" (active once 1+ job titles are entered): asks the AI for 3–5 other names of the same job and
 // shows them as chips; clicking a chip adds it. Ported from Job Spammer ui/features/dashboard/JobTitleSuggestions.tsx.
 import { useState } from 'react';
-import { Button } from '@gatecrasher/design';
+import { Button, Icon } from '@gatecrasher/design';
 import { api } from '../../../lib/api';
 
 export function JobTitleSuggestions({ titles, onAdd }: { titles: string[]; onAdd: (title: string) => void }) {
@@ -29,7 +29,7 @@ export function JobTitleSuggestions({ titles, onAdd }: { titles: string[]; onAdd
   return (
     <div className="gc-row" style={{ flexWrap: 'wrap', gap: 8 }}>
       <Button className="gc-btn--sm" disabled={!titles.length || loading} onClick={() => void suggest()}>
-        {loading ? 'Thinking…' : '✦ Suggest job titles'}
+        {loading ? 'Thinking…' : <><Icon name="sparkle" size={16} />Suggest job titles</>}
       </Button>
       {shown.map((s) => (
         <button key={s} type="button" className="gc-suggestion" title="Add this job title" onClick={() => onAdd(s)}>+ {s}</button>

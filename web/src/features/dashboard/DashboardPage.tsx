@@ -2,7 +2,7 @@
 // job type, seniority, sector, number of companies, job search process, where to look), workflow controls and the
 // report of the latest run. Values auto-save. Ported from Job Spammer ui/features/dashboard/DashboardScreen.tsx.
 import { useEffect, useRef, useState } from 'react';
-import { Card, ChipInput, MultiSelect, PageHeader } from '@gatecrasher/design';
+import { Card, ChipInput, ChoiceChips, PageHeader } from '@gatecrasher/design';
 import {
   JOB_SOURCE_OPTIONS,
   JOB_TYPE_OPTIONS,
@@ -18,6 +18,11 @@ import { JobTitleSuggestions } from './components/JobTitleSuggestions';
 import { ReportView } from './components/ReportView';
 import { WorkflowControls } from './components/WorkflowControls';
 import { useWorkflow } from './hooks/useWorkflow';
+
+const PROCESS_OPTIONS: { value: SearchProcess; label: string }[] = [
+  { value: 'ai', label: 'Web Search' },
+  { value: 'database', label: 'Database Search' },
+];
 
 const EMPTY: SearchCriteria = { jobTitle: '', jobTitles: [], location: '', companies: [], jobTypes: [], seniority: [], sector: '', companyCount: 10, searchProcess: 'ai' };
 
@@ -69,8 +74,8 @@ export function DashboardPage() {
       <PageHeader title="Dashboard" description="Tell the app what to look for, then press Start." />
       {(loadError || error) && <div className="gc-alert gc-alert--danger" style={{ marginBottom: 16 }}>{loadError || error}</div>}
       <div className="gc-stack">
-        <Card>
-          <div className="gc-stack">
+        <Card title="Search criteria" description="Each job title runs its own workflow, one after another. Changes save automatically.">
+          <div className="gc-stack" style={{ gap: 20 }}>
             <div className="gc-stack" style={{ gap: 8 }}>
               <ChipInput label="Job title" required values={criteria.jobTitles} onChange={setJobTitles} placeholder="e.g. Frontend Developer" />
               <JobTitleSuggestions titles={criteria.jobTitles} onAdd={(t) => setJobTitles([...criteria.jobTitles, t])} />
@@ -80,33 +85,20 @@ export function DashboardPage() {
                 <label htmlFor="location">Location <span className="gc-required">*</span></label>
                 <input id="location" className="gc-input" value={criteria.location} onChange={(e) => set('location', e.target.value)} placeholder="e.g. London, UK" />
               </div>
-            </div>
-            <ChipInput label={`${w.One} name`} values={criteria.companies} onChange={(v) => set('companies', v)} placeholder={jobSource === 'agencies' ? 'e.g. Hays' : 'e.g. Google'} />
-            <div className="gc-grid-2">
-              <CompanyCountField value={criteria.companyCount} onChange={(v) => set('companyCount', v)} one={w.one} many={w.many} />
               <div className="gc-field">
                 <label htmlFor="sector">Business sector</label>
                 <input id="sector" className="gc-input" value={criteria.sector} onChange={(e) => set('sector', e.target.value)} placeholder="e.g. Hospitality, Engineering, Oil and Gas" />
               </div>
             </div>
             <div className="gc-grid-2">
-              <MultiSelect label="Job type" options={JOB_TYPE_OPTIONS} value={criteria.jobTypes} onChange={(v) => set('jobTypes', v)} />
-              <MultiSelect label="Seniority level" options={SENIORITY_OPTIONS} value={criteria.seniority} onChange={(v) => set('seniority', v)} />
+              <ChipInput label={`${w.One} name`} values={criteria.companies} onChange={(v) => set('companies', v)} placeholder={jobSource === 'agencies' ? 'e.g. Hays' : 'e.g. Google'} />
+              <CompanyCountField value={criteria.companyCount} onChange={(v) => set('companyCount', v)} one={w.one} many={w.many} />
             </div>
+            <ChoiceChips label="Job type" multiple options={JOB_TYPE_OPTIONS} value={criteria.jobTypes} onChange={(v) => set('jobTypes', v)} />
+            <ChoiceChips label="Seniority level" multiple options={SENIORITY_OPTIONS} value={criteria.seniority} onChange={(v) => set('seniority', v)} />
             <div className="gc-grid-2">
-              <div className="gc-field">
-                <label htmlFor="process">Job Search Process</label>
-                <select id="process" className="gc-select" value={criteria.searchProcess} onChange={(e) => set('searchProcess', e.target.value as SearchProcess)}>
-                  <option value="ai">Web Search</option>
-                  <option value="database">Database Search</option>
-                </select>
-              </div>
-              <div className="gc-field">
-                <label htmlFor="source">Where to look</label>
-                <select id="source" className="gc-select" value={jobSource} onChange={(e) => changeSource(e.target.value as JobSource)}>
-                  {JOB_SOURCE_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
-                </select>
-              </div>
+              <ChoiceChips<SearchProcess> label="Job Search Process" options={PROCESS_OPTIONS} value={criteria.searchProcess} onChange={(v) => set('searchProcess', v)} />
+              <ChoiceChips label="Where to look" options={JOB_SOURCE_OPTIONS} value={jobSource} onChange={changeSource} />
             </div>
           </div>
         </Card>

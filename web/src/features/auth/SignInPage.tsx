@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
-import { Button, Card, TextField } from '@gatecrasher/design';
+import { Button, TextField } from '@gatecrasher/design';
 import { supabase } from '../../lib/supabase';
 import { useAuth } from './AuthProvider';
 
@@ -38,20 +38,23 @@ export function SignInPage() {
   const signIn = mode === 'sign-in';
   return (
     <div className="auth-wrap">
-      <Card title={signIn ? 'Sign in' : 'Create account'} description={signIn ? 'Welcome back to Gatecrasher.' : 'Start applying with Gatecrasher.'}>
+      <Link to="/" className="brand">Gatecrasher</Link>
+      <div className="gc-card auth-card">
+        <h1>{signIn ? 'Sign in' : 'Create account'}</h1>
+        <p>{signIn ? 'Welcome back to Gatecrasher.' : 'Start applying with Gatecrasher.'}</p>
         <form className="gc-stack" onSubmit={submit}>
           {!signIn && <TextField label="Full name" value={fullName} onChange={(e) => setFullName(e.target.value)} autoComplete="name" />}
           <TextField label="Email" type="email" placeholder="you@example.com" required value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" />
           <TextField label="Password" type="password" required minLength={6} value={password} onChange={(e) => setPassword(e.target.value)} autoComplete={signIn ? 'current-password' : 'new-password'} />
           {error && <p className="gc-alert gc-alert--danger">{error}</p>}
           {notice && <p className="gc-alert">{notice}</p>}
-          <Button type="submit" variant="primary" disabled={busy}>{busy ? 'Please wait…' : signIn ? 'Sign in' : 'Create account'}</Button>
+          <Button type="submit" variant="primary" disabled={busy} style={{ marginTop: 4 }}>{busy ? 'Please wait…' : signIn ? 'Sign in' : 'Create account'}</Button>
           <Button onClick={() => { setMode(signIn ? 'sign-up' : 'sign-in'); setError(null); setNotice(null); }}>
             {signIn ? 'Create account' : 'I already have an account'}
           </Button>
-          <Link to="/" style={{ color: 'var(--muted)', textAlign: 'center' }}>Back to home</Link>
         </form>
-      </Card>
+      </div>
+      <Link to="/" className="auth-back">Back to home</Link>
     </div>
   );
 }

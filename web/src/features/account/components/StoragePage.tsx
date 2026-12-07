@@ -2,7 +2,7 @@
 // made by the "Create an account" step). Ported from Job Spammer StorageScreen.tsx; PDFs open in the browser's own viewer.
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Button, EmptyState, Modal, PageHeader } from '@gatecrasher/design';
+import { Button, EmptyState, Icon, Modal, PageHeader } from '@gatecrasher/design';
 import type { CvFile, SiteAccount, SiteAccountStatus } from '@gatecrasher/scripts/contracts';
 import { api, type StoredReport } from '../../../lib/api';
 import { ExternalLink, OutcomeBadge, ReportView } from '../../dashboard/components/ReportView';
@@ -52,13 +52,13 @@ export function StoragePage() {
       <PageHeader
         title="Storage"
         description="Generated CVs, workflow reports and website accounts."
-        actions={<><Button onClick={load}>Refresh</Button><Link to=".."><Button>Back</Button></Link></>}
+        actions={<><Button onClick={load}>Refresh</Button><Link to=".." className="gc-btn"><Icon name="back" />Back</Link></>}
       />
-      <div className="gc-row" style={{ marginBottom: 20 }}>
+      <div className="gc-row" style={{ gap: 8, marginBottom: 16 }}>
         {folders.map((f) => (
           <button key={f.id} type="button" className={`gc-folder ${folder === f.id ? 'gc-folder--active' : ''}`} onClick={() => setFolder(f.id)}>
-            <span aria-hidden>{folder === f.id ? '📂' : '📁'}</span> {f.label}
-            {f.count !== undefined && <span className="gc-muted gc-hint">({f.count})</span>}
+            {f.label}
+            {f.count !== undefined && <span className="gc-muted">· {f.count}</span>}
           </button>
         ))}
       </div>
@@ -76,15 +76,15 @@ export function StoragePage() {
               : 'No accounts yet. Websites where the "Create an account" step creates or uses an account appear here.'}
         </div>
       ) : (
-        <div className="gc-card" style={{ padding: 0 }}>
-          <table className="gc-table">
+        <div className="gc-table-wrap gc-table-scroll">
+          <table className="gc-table" style={{ minWidth: 560 }}>
             {folder === 'cvs' && (
               <>
                 <thead><tr><th>CV file</th><th>Job description</th><th>Created</th></tr></thead>
                 <tbody>
                   {cvs!.map((f) => (
                     <tr key={f.id}>
-                      <td><button type="button" className="gc-link gc-truncate" onClick={() => void viewCv(f)}>📄 {f.fileName}</button></td>
+                      <td><button type="button" className="gc-link gc-truncate" onClick={() => void viewCv(f)}>{f.fileName}</button></td>
                       <td className="gc-muted"><div className="gc-truncate" title={f.jobDescription}>{f.jobDescription || '—'}</div></td>
                       <td className="gc-muted gc-nowrap">{when(f.createdAt)}</td>
                     </tr>
@@ -98,7 +98,7 @@ export function StoragePage() {
                 <tbody>
                   {reports!.map((r) => (
                     <tr key={r.id}>
-                      <td><button type="button" className="gc-link gc-truncate" onClick={() => setOpenReport(r)}>📄 {r.title}</button></td>
+                      <td><button type="button" className="gc-link gc-truncate" onClick={() => setOpenReport(r)}>{r.title}</button></td>
                       <td>
                         <div className="gc-row" style={{ flexWrap: 'nowrap', gap: 8 }}>
                           <OutcomeBadge outcome={r.outcome} />
@@ -119,7 +119,7 @@ export function StoragePage() {
                 <tbody>
                   {accounts!.map((a) => (
                     <tr key={`${a.domain}|${a.email}`}>
-                      <td><ExternalLink url={a.url}>↗ {a.domain}</ExternalLink></td>
+                      <td><ExternalLink url={a.url}>{a.domain}</ExternalLink></td>
                       <td className="gc-muted">{a.email}</td>
                       <td className="gc-muted gc-nowrap" title={`First created / accessed: ${when(a.createdAt)}`}>{ACCOUNT_STATUS[a.status]}</td>
                       <td className="gc-muted gc-nowrap">{when(a.lastUsedAt)}</td>
