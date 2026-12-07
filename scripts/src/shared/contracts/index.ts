@@ -3,3 +3,4 @@ export * from './types';
 export * from './options';
 export * from './prompts';
 export * from './searchQuery';
+export * from './logs';

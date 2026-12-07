@@ -16,6 +16,8 @@ import type {
   FilterStepSettings,
   FormFieldsSettings,
   JobSource,
+  LogEntry,
+  LogType,
   PdfCvSettings,
   PersonalInfo,
   SearchProcess,
@@ -105,6 +107,15 @@ export const api = {
   cv: {
     profile: () => get<CVProfile>('/cv/profile'),
     saveProfile: (p: CVProfile) => put<CVProfile>('/cv/profile', p),
+  },
+  logs: {
+    list: (before?: string, type?: LogType) => {
+      const q = new URLSearchParams();
+      if (before) q.set('before', before);
+      if (type) q.set('type', type);
+      return get<{ entries: LogEntry[]; hasMore: boolean }>(`/logs${q.size ? `?${q}` : ''}`);
+    },
+    details: (id: string) => get<{ details: string }>(`/logs/${encodeURIComponent(id)}/details`).then((r) => r.details),
   },
   database: {
     state: () => get<DbState>('/database'),

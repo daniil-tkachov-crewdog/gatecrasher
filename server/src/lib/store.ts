@@ -60,7 +60,7 @@ export function userStore(db: SupabaseClient, userId: string) {
 
     /** System line for the Logs tab. Never fails the request. */
     async log(message: string, details = '', level: 'info' | 'warn' | 'error' = 'info'): Promise<void> {
-      await db.from('logs').insert({ user_id: userId, level, message, context: { type: 'system', details } }).then(
+      await db.from('logs').insert({ user_id: userId, level, message, context: { type: level === 'error' ? 'error' : 'system', details } }).then(
         () => undefined,
         () => undefined,
       );
