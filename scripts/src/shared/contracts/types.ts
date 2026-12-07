@@ -24,6 +24,8 @@ export interface SearchCriteria {
   companyCount: number
   /** Which branch runs the Job Search stage: scripted or AI-based. */
   searchProcess: SearchProcess
+  /** True = after the Job Search stage the run waits for the user to tick the jobs to apply to on the Dashboard. */
+  chooseJobs?: boolean
 }
 
 /** Job Search stage branch chosen on the Dashboard. */

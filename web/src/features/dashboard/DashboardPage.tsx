@@ -17,12 +17,18 @@ import { CompanyCountField } from './components/CompanyCountField';
 import { JobTitleSuggestions } from './components/JobTitleSuggestions';
 import { ReportView } from './components/ReportView';
 import { StepLog } from './components/StepLog';
+import { JobPicker } from './components/JobPicker';
 import { WorkflowControls } from './components/WorkflowControls';
 import { useWorkflow } from './hooks/useWorkflow';
 
 const PROCESS_OPTIONS: { value: SearchProcess; label: string }[] = [
   { value: 'ai', label: 'Web Search' },
   { value: 'database', label: 'Database Search' },
+];
+
+const APPLY_OPTIONS: { value: 'all' | 'choose'; label: string }[] = [
+  { value: 'all', label: 'Apply to all found jobs' },
+  { value: 'choose', label: 'Let me choose' },
 ];
 
 const EMPTY: SearchCriteria = { jobTitle: '', jobTitles: [], location: '', companies: [], jobTypes: [], seniority: [], sector: '', companyCount: 10, searchProcess: 'ai' };
@@ -101,6 +107,7 @@ export function DashboardPage() {
               <ChoiceChips<SearchProcess> label="Job Search Process" options={PROCESS_OPTIONS} value={criteria.searchProcess} onChange={(v) => set('searchProcess', v)} />
               <ChoiceChips label="Where to look" options={JOB_SOURCE_OPTIONS} value={jobSource} onChange={changeSource} />
             </div>
+            <ChoiceChips label="Which jobs to apply to" options={APPLY_OPTIONS} value={criteria.chooseJobs ? 'choose' : 'all'} onChange={(v) => set('chooseJobs', v === 'choose')} />
           </div>
         </Card>
 
@@ -112,6 +119,12 @@ export function DashboardPage() {
           onResume={() => void apply(api.workflow.resume())}
           onStop={() => void apply(api.workflow.stop())}
         />
+
+        {state.pendingJobs.length > 0 && (
+          <Card>
+            <JobPicker jobs={state.pendingJobs} onSubmit={(urls) => void apply(api.workflow.select(urls))} />
+          </Card>
+        )}
 
         {state.status !== 'idle' ? (
           <Card>

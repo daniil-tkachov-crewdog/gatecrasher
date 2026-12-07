@@ -122,6 +122,18 @@ async function runScriptedSearch(ctx: WorkflowContext, values: EntryValues, repo
   return jobs;
 }
 
+/** "Let me choose" on the Dashboard: waits for the user to tick the jobs to apply to. Null if stopped. */
+async function chooseJobs(ctx: WorkflowContext, jobs: JobAdvert[], report: ReportBuilder): Promise<JobAdvert[] | null> {
+  if (!ctx.chooseJobs || !(await ctx.checkpoint())) return ctx.signal.aborted ? null : jobs;
+  const step = await ctx.log.task('system', 'Step: Choose the jobs to apply to', `${jobs.length} job adverts — waiting for your choice on the Dashboard`);
+  const picked = await ctx.chooseJobs(jobs);
+  if (!picked || ctx.signal.aborted) return null;
+  await step.end('done', { details: `${picked.length} of ${jobs.length} chosen` });
+  const keep = new Set(picked.map((j) => j.url));
+  for (const j of jobs) if (!keep.has(j.url)) report.result(j.url, 'not-processed', 'Not chosen on the Dashboard');
+  return picked;
+}
+
 /** CV Generation stage, one job advert at a time. Returns a summary, or null if stopped. */
 async function runCvStage(ctx: WorkflowContext, jobs: JobAdvert[], report: ReportBuilder): Promise<string | null> {
   await purgeExpiredCvs(ctx.db, ctx.userId).catch(() => undefined);
@@ -167,7 +179,10 @@ export async function runWorkflow(ctx: WorkflowContext, criteria: SearchCriteria
     if (process === 'database' && jobs.length) {
       await save(ctx, jobs);
     }
-    return jobs.length ? await runCvStage(ctx, jobs, report) : 'No job adverts found';
+    if (!jobs.length) return 'No job adverts found';
+    const chosen = criteria.chooseJobs ? await chooseJobs(ctx, jobs, report) : jobs;
+    if (!chosen) return null;
+    return chosen.length ? await runCvStage(ctx, chosen, report) : 'No job adverts chosen';
   } catch (err) {
     if (!ctx.signal.aborted) await ctx.log.add('error', 'Workflow error', errText(err));
     return null;
