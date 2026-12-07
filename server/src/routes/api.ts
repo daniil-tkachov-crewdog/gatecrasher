@@ -3,6 +3,7 @@ import { HttpError } from '../lib/store.js';
 import { settingsRoutes } from './settings.js';
 import { accountRoutes } from './account.js';
 import { cvRoutes } from './cv.js';
+import { databaseRoutes } from './database.js';
 
 /** All backend endpoints live under /api. Pipeline routes (job search, CV, applications) go here. */
 export const apiRoutes: FastifyPluginAsync = async (app) => {
@@ -19,4 +20,5 @@ export const apiRoutes: FastifyPluginAsync = async (app) => {
   await app.register(settingsRoutes, { prefix: '/settings' });
   await app.register(accountRoutes, { prefix: '/account' });
   await app.register(cvRoutes, { prefix: '/cv' });
+  await app.register(databaseRoutes, { prefix: '/database' });
 };

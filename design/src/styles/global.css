@@ -180,3 +180,27 @@ h1, h2, h3 { margin: 0; }
 .gc-section-title { font-size: 18px; font-weight: 600; }
 .gc-add-block { height: 48px; border: 1px dashed var(--border); border-radius: var(--r-md); background: none; color: var(--muted); font: inherit; cursor: pointer; }
 .gc-add-block:hover { border-color: var(--primary); color: var(--primary); }
+
+/* Database tab */
+.gc-toolbar { margin-bottom: 16px; gap: 8px; }
+.gc-toolbar .gc-select { width: auto; min-width: 200px; }
+.gc-table--fixed { table-layout: fixed; }
+.gc-table--fixed td { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gc-row--frozen { opacity: .45; }
+.gc-row--selected { background: var(--surface-2); }
+.gc-link-btn { color: var(--primary); background: none; border: none; padding: 0; font: inherit; cursor: pointer; }
+.gc-link-btn:hover:not(:disabled) { text-decoration: underline; }
+.gc-link-btn:disabled { color: var(--muted); cursor: default; }
+.gc-link-list { display: flex; flex-direction: column; gap: 6px; margin: 0; padding-left: 24px; max-height: 60vh; overflow-y: auto; font-size: 14px; }
+.gc-link-list li { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gc-link-list .gc-link, .gc-table .gc-link { display: block; text-decoration: none; }
+.gc-choice, .gc-dropzone { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 24px; text-align: center;
+  border: 1px solid var(--border); border-radius: var(--r-md); background: var(--surface-2); color: inherit; font: inherit; cursor: pointer; }
+.gc-choice:hover, .gc-dropzone:hover, .gc-dropzone--over { border-color: var(--primary); }
+.gc-dropzone { border-style: dashed; border-width: 2px; }
+.gc-choice__icon { font-size: 26px; color: var(--primary); line-height: 1; }
+.gc-source-rows { display: flex; flex-direction: column; gap: 8px; }
+.gc-source-row { display: grid; grid-template-columns: 170px 1fr 1fr 1.4fr 32px; gap: 8px; align-items: center; }
+.gc-source-row--head { font-size: 12px; color: var(--muted); }
+.gc-input--error { border-color: var(--danger) !important; }
+.gc-scroll-list { max-height: 160px; overflow-y: auto; margin: 6px 0 0; padding-left: 18px; font-size: 12px; color: var(--muted); }

@@ -1,5 +1,5 @@
 // Database rows → shared contracts sent to the browser.
-import type { CvFile, SiteAccount, SiteAccountStatus, WorkflowReport } from '@gatecrasher/scripts/contracts';
+import type { CvFile, DbEntry, SiteAccount, SiteAccountStatus, WorkflowReport } from '@gatecrasher/scripts/contracts';
 
 const ms = (ts: string | null | undefined): number => (ts ? new Date(ts).getTime() : 0);
 const fileName = (path: string | null | undefined): string => (path ?? '').split('/').pop() ?? '';
@@ -65,4 +65,30 @@ export const toSiteAccount = (r: AccountRow): SiteAccount => ({
   status: r.last_status ?? 'created',
   createdAt: ms(r.created_at),
   lastUsedAt: ms(r.last_used_at ?? r.created_at),
+});
+
+export interface SourceRow {
+  id: string;
+  type: DbEntry['type'];
+  name: string;
+  domain: string;
+  careers_url: string;
+  jobs: string[] | null;
+  frozen: boolean;
+  last_synced_at: string | null;
+  last_error: string | null;
+  created_at: string;
+}
+
+export const toDbEntry = (r: SourceRow): DbEntry => ({
+  id: r.id,
+  type: r.type,
+  name: r.name,
+  domain: r.domain,
+  careersUrl: r.careers_url,
+  jobs: r.jobs ?? [],
+  frozen: r.frozen,
+  addedAt: ms(r.created_at),
+  lastSyncedAt: r.last_synced_at ? ms(r.last_synced_at) : null,
+  ...(r.last_error ? { lastError: r.last_error } : {}),
 });

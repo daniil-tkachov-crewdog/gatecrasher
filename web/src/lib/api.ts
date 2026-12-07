@@ -8,6 +8,8 @@ import type {
   CreateAccountSettings,
   CvFile,
   CVProfile,
+  DbEntryInput,
+  DbState,
   EmailConnectorInfo,
   EmailConnectorInput,
   EntryDataSettings,
@@ -103,6 +105,13 @@ export const api = {
   cv: {
     profile: () => get<CVProfile>('/cv/profile'),
     saveProfile: (p: CVProfile) => put<CVProfile>('/cv/profile', p),
+  },
+  database: {
+    state: () => get<DbState>('/database'),
+    add: (entries: DbEntryInput[]) => post<DbState>('/database', { entries }),
+    remove: (ids: string[]) => post<DbState>('/database/remove', { ids }),
+    setFrozen: (ids: string[], frozen: boolean) => put<DbState>('/database/frozen', { ids, frozen }),
+    sync: () => post<DbState>('/database/sync', {}),
   },
 };
 
