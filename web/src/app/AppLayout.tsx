@@ -4,6 +4,7 @@ import { Button } from '@gatecrasher/design';
 const NAV = [
   ['dashboard', 'Dashboard'],
   ['logs', 'Logs'],
+  ['browser', 'Browser'],
   ['cv', 'CV'],
   ['database', 'Database'],
   ['account', 'Account'],
