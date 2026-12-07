@@ -1,5 +1,21 @@
 // Typed client for the Gatecrasher backend (/api). Replaces Job Spammer's window.api bridge.
 // Sends the user's Supabase access token; the server verifies it on every protected route.
+import type {
+  AiConnectorInfo,
+  AiModelSettings,
+  CandidateDataSettings,
+  CreateAccountInput,
+  CreateAccountSettings,
+  EmailConnectorInfo,
+  EmailConnectorInput,
+  EntryDataSettings,
+  FilterStepSettings,
+  FormFieldsSettings,
+  JobSource,
+  PdfCvSettings,
+  SearchProcess,
+  WorkflowTextSetting,
+} from '@gatecrasher/scripts/contracts';
 import { supabase } from './supabase';
 
 export class ApiError extends Error {
@@ -30,9 +46,46 @@ export interface Me {
   email: string;
 }
 
+/** Everything the Settings → Workflow screen shows, loaded in one request. */
+export interface WorkflowSettingsBundle {
+  entryData: EntryDataSettings;
+  candidateData: CandidateDataSettings;
+  formFields: FormFieldsSettings;
+  pdfCv: PdfCvSettings;
+  filter: FilterStepSettings;
+  jobSource: JobSource;
+  texts: Record<WorkflowTextSetting, string>;
+  aiOptions: Record<WorkflowTextSetting, AiModelSettings>;
+  createAccount: CreateAccountSettings;
+  /** Chosen on the Dashboard; read-only here. */
+  searchProcess: SearchProcess;
+}
+
+const del = <T>(path: string) => apiFetch<T>(path, { method: 'DELETE' });
+
 /** One namespace per feature, filled in as tabs are ported. */
 export const api = {
   me: () => get<Me>('/me'),
+  settings: {
+    workflow: () => get<WorkflowSettingsBundle>('/settings/workflow'),
+    saveEntryData: (s: EntryDataSettings) => put<EntryDataSettings>('/settings/workflow/entry-data', s),
+    saveCandidateData: (s: CandidateDataSettings) => put<CandidateDataSettings>('/settings/workflow/candidate-data', s),
+    saveFormFields: (s: FormFieldsSettings) => put<FormFieldsSettings>('/settings/workflow/form-fields', s),
+    savePdfCv: (s: PdfCvSettings) => put<PdfCvSettings>('/settings/workflow/pdf-cv', s),
+    saveFilter: (s: FilterStepSettings) => put<FilterStepSettings>('/settings/workflow/filter', s),
+    saveJobSource: (source: JobSource) => put<JobSource>('/settings/workflow/job-source', { source }),
+    saveText: (key: WorkflowTextSetting, body: { value?: string; aiOptions?: AiModelSettings }) =>
+      put<{ value?: string; aiOptions?: AiModelSettings }>(`/settings/workflow/text/${key}`, body),
+    saveCreateAccount: (input: CreateAccountInput) => put<CreateAccountSettings>('/settings/workflow/create-account', input),
+    ai: () => get<AiConnectorInfo>('/settings/ai'),
+    /** `apiKey` empty = keep the saved key. */
+    saveAi: (body: { keyName: string; apiKey: string; model?: string; webSearch?: boolean }) => put<AiConnectorInfo>('/settings/ai', body),
+    checkAi: () => post<AiConnectorInfo>('/settings/ai/check'),
+    email: () => get<EmailConnectorInfo>('/settings/email'),
+    saveEmail: (input: EmailConnectorInput) => put<EmailConnectorInfo>('/settings/email', input),
+    syncEmail: () => post<EmailConnectorInfo>('/settings/email/sync'),
+    disconnectEmail: () => del<EmailConnectorInfo>('/settings/email'),
+  },
 };
 
 export const http = { get, post, put };

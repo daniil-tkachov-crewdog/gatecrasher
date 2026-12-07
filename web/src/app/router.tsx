@@ -10,6 +10,9 @@ import { CvPage } from '../features/cv/CvPage';
 import { DatabasePage } from '../features/database/DatabasePage';
 import { AccountPage } from '../features/account/AccountPage';
 import { SettingsPage } from '../features/settings/SettingsPage';
+import { WorkflowSettings } from '../features/settings/components/WorkflowSettings';
+import { AiConnectorsSettings } from '../features/settings/components/AiConnectorsSettings';
+import { EmailConnectorSettings } from '../features/settings/components/EmailConnectorSettings';
 
 export const router = createBrowserRouter([
   { path: '/', element: <LandingPage /> },
@@ -26,6 +29,9 @@ export const router = createBrowserRouter([
       { path: 'database', element: <DatabasePage /> },
       { path: 'account', element: <AccountPage /> },
       { path: 'settings', element: <SettingsPage /> },
+      { path: 'settings/workflow', element: <WorkflowSettings /> },
+      { path: 'settings/ai', element: <AiConnectorsSettings /> },
+      { path: 'settings/email', element: <EmailConnectorSettings /> },
     ],
   },
   { path: '*', element: <Navigate to="/" replace /> },

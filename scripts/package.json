@@ -5,7 +5,10 @@
   "main": "src/index.ts",
   "exports": {
     ".": "./src/index.ts",
-    "./contracts": "./src/shared/contracts/index.ts"
+    "./contracts": "./src/shared/contracts/index.ts",
+    "./shared": "./src/shared/index.ts",
+    "./settings": "./src/settings/index.ts",
+    "./email": "./src/email/index.ts"
   },
   "scripts": {
     "build": "tsc -p tsconfig.json",
@@ -16,5 +19,8 @@
     "@types/node": "^22.0.0",
     "typescript": "^5.9.0",
     "vitest": "^3.2.0"
+  },
+  "dependencies": {
+    "imapflow": "^2.12.2"
   }
 }

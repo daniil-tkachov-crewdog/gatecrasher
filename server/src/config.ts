@@ -9,4 +9,6 @@ export const config = {
   supabaseUrl: process.env.SUPABASE_URL ?? '',
   /** Server-only. Never sent to the browser. */
   supabaseSecretKey: process.env.SUPABASE_SECRET_KEY ?? '',
+  /** 32 bytes, base64. Encrypts user secrets at rest. Server-only. */
+  encryptionKey: process.env.ENCRYPTION_KEY ?? '',
 };
