@@ -10,6 +10,8 @@
   },
   "dependencies": {
     "@gatecrasher/design": "*",
+    "@gatecrasher/scripts": "*",
+    "@supabase/supabase-js": "^2.120.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
     "react-router-dom": "^7.0.0"

@@ -1,6 +1,7 @@
 .app-shell { display: grid; grid-template-columns: 220px 1fr; min-height: 100%; }
 .app-sidebar { display: flex; flex-direction: column; gap: 24px; padding: 20px 12px; background: var(--surface); border-right: 1px solid var(--border); position: sticky; top: 0; height: 100vh; }
 .app-sidebar nav { display: flex; flex-direction: column; gap: 2px; flex: 1; }
+.app-user { color: var(--muted); font-size: 12px; padding: 0 10px; overflow: hidden; text-overflow: ellipsis; }
 .brand { font-weight: 700; font-size: 18px; padding: 0 10px; }
 .nav-link { padding: 8px 10px; border-radius: var(--r-sm); color: var(--muted); }
 .nav-link:hover { background: var(--surface-2); color: var(--text); }

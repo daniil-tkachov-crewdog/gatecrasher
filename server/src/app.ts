@@ -2,10 +2,12 @@ import Fastify from 'fastify';
 import fastifyStatic from '@fastify/static';
 import { config } from './config.js';
 import { apiRoutes } from './routes/api.js';
+import { authPlugin } from './plugins/auth.js';
 
 export async function buildApp() {
   const app = Fastify({ logger: { level: config.logLevel }, trustProxy: true });
 
+  await app.register(authPlugin);
   await app.register(apiRoutes, { prefix: '/api' });
 
   // Web app: hashed assets cached forever, everything else revalidated.

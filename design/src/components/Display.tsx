@@ -1,7 +1,12 @@
 import type { ReactNode } from 'react';
 
-export function Chip({ children, tone }: { children: ReactNode; tone?: 'success' | 'warning' | 'danger' }) {
-  return <span className={`gc-chip ${tone ? `gc-badge--${tone}` : ''}`}>{children}</span>;
+export function Chip({ children, tone, onRemove }: { children: ReactNode; tone?: 'success' | 'warning' | 'danger'; onRemove?: () => void }) {
+  return (
+    <span className={`gc-chip ${tone ? `gc-badge--${tone}` : ''}`}>
+      {children}
+      {onRemove && <button type="button" className="gc-chip__remove" onClick={onRemove} aria-label="Remove">×</button>}
+    </span>
+  );
 }
 
 export function Stat({ label, value }: { label: string; value: ReactNode }) {

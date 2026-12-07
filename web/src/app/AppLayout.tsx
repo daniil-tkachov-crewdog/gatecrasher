@@ -1,5 +1,6 @@
 import { NavLink, Outlet, Link } from 'react-router-dom';
 import { Button } from '@gatecrasher/design';
+import { signOut, useAuth } from '../features/auth/AuthProvider';
 
 const NAV = [
   ['dashboard', 'Dashboard'],
@@ -12,6 +13,7 @@ const NAV = [
 ] as const;
 
 export function AppLayout() {
+  const { session } = useAuth();
   return (
     <div className="app-shell">
       <aside className="app-sidebar">
@@ -23,7 +25,8 @@ export function AppLayout() {
             </NavLink>
           ))}
         </nav>
-        <Button variant="ghost">Sign out</Button>
+        <div className="app-user">{session?.user.email}</div>
+        <Button variant="ghost" onClick={() => void signOut()}>Sign out</Button>
       </aside>
       <main className="app-main"><Outlet /></main>
     </div>

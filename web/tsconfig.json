@@ -1,5 +1,1 @@
-{
-  "extends": "../tsconfig.base.json",
-  "compilerOptions": { "jsx": "react-jsx", "noEmit": true, "composite": false, "declaration": false, "types": ["vite/client"] },
-  "include": ["src", "../design/src"]
-}
+{"extends": "../tsconfig.base.json", "compilerOptions": {"jsx": "react-jsx", "noEmit": true, "composite": false, "declaration": false, "types": ["vite/client"]}, "include": ["src", "../design/src", "../scripts/src/shared/contracts"]}
