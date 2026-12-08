@@ -141,6 +141,16 @@ export const api = {
     },
     details: (id: string) => get<{ details: string }>(`/logs/${encodeURIComponent(id)}/details`).then((r) => r.details),
   },
+  browser: {
+    input: (e: BrowserInput) => post<{ ok: boolean }>('/browser/input', e),
+    navigate: (url: string) => post<{ ok: boolean }>('/browser/navigate', { url }),
+    back: () => post<{ ok: boolean }>('/browser/back'),
+    forward: () => post<{ ok: boolean }>('/browser/forward'),
+    reload: () => post<{ ok: boolean }>('/browser/reload'),
+    home: () => post<{ ok: boolean }>('/browser/home'),
+    /** "Done, continue" in the action-required banner. */
+    done: () => post<{ ok: boolean }>('/browser/done'),
+  },
   database: {
     state: () => get<DbState>('/database'),
     add: (entries: DbEntryInput[]) => post<DbState>('/database', { entries }),
@@ -166,6 +176,20 @@ export interface FoundJob {
   title: string;
   location: string;
 }
+
+/** Browser tab state: page address, loading, and the message while the workflow waits for the user. */
+export interface BrowserState {
+  url: string;
+  loading: boolean;
+  action: string | null;
+}
+
+/** Mouse / keyboard input for the Browser tab. x / y are 0..1 of the live view. */
+export type BrowserInput =
+  | { type: 'mousedown' | 'mouseup' | 'mousemove'; x: number; y: number; button?: 'left' | 'right' | 'middle' }
+  | { type: 'wheel'; x: number; y: number; dx: number; dy: number }
+  | { type: 'key'; key: string }
+  | { type: 'text'; text: string };
 
 /** A saved workflow report with its file title. */
 export type StoredReport = WorkflowReport & { title: string };

@@ -63,8 +63,13 @@ export interface WorkflowContext {
   /** One AI call with the user's connector (stopped with the run). */
   ai(prompt: string, opts?: AiAskOptions): Promise<AiAnswer>;
   settings: WorkflowSettingsData;
-  /** Headless browser tab of this run (opened on first use, closed when the run ends). */
+  /** The user's browser tab (shown live in the Browser tab; opened on first use, kept between runs). */
   page(): Promise<Page>;
+  /**
+   * Shows the "Action required" banner in the Browser tab and waits until the user clicks "Done" or `isDone()` is
+   * true (checked every 2 s). False = the run was stopped.
+   */
+  waitForUser(message: string, isDone: () => Promise<boolean>): Promise<boolean>;
   /** Database tab entries (company_sources). */
   databaseEntries(): Promise<DbEntry[]>;
   /** Shows the found jobs on the Dashboard and waits for the user's pick. Null = the run was stopped. */

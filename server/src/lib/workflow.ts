@@ -1,13 +1,13 @@
 // Dashboard workflow controller, one per user: start / pause / resume / stop and the queue of job titles. Each job
 // title runs its own workflow (own logs, run row and report), one after another; titles added while it runs join
-// the queue. Pause takes effect between steps; Stop also cancels a running AI request and closes the browser tab.
+// the queue. Pause takes effect between steps; Stop also cancels a running AI request and the page load in progress.
+// The browser is the user's Browser tab (lib/browser-tab.ts): watched live, kept between runs.
 // Ported from Job Spammer core/workflow/workflowController.ts. State is in memory (a server restart ends runs).
 import type { SupabaseClient } from '@supabase/supabase-js';
-import type { BrowserContext, Page } from 'playwright-core';
 import { askAi } from '@gatecrasher/scripts/shared';
-import { getBrowser } from '@gatecrasher/scripts/shared';
 import type { DbEntry, LogType, ReportOutcome, SearchCriteria, TaskOutcome, WorkflowStatus } from '@gatecrasher/scripts/contracts';
 import { createReport, describeCriteria, runWorkflow, type JobAdvert, type ReportBuilder, type StepLog, type WorkflowContext, type WorkflowSettingsData } from '@gatecrasher/scripts/pipeline';
+import { browserTab } from './browser-tab.js';
 import { logger, type LogTask } from './logger.js';
 import { userStore } from './store.js';
 import { toDbEntry, type SourceRow } from './rows.js';
@@ -34,8 +34,6 @@ interface UserRun {
   open: Set<StepLog>;
   report: ReportBuilder | null;
   runId: string | null;
-  browser: BrowserContext | null;
-  page: Promise<Page> | null;
   pending: JobAdvert[] | null;
   /** Ends the wait for the user's choice: ticked URLs, or null when stopped. */
   pick: ((urls: string[] | null) => void) | null;
@@ -45,7 +43,7 @@ const runs = new Map<string, UserRun>();
 
 const runOf = (userId: string): UserRun => {
   let r = runs.get(userId);
-  if (!r) runs.set(userId, (r = { status: 'idle', current: '', queue: [], base: null, abort: null, resume: null, workflowTask: null, open: new Set(), report: null, runId: null, browser: null, page: null, pending: null, pick: null }));
+  if (!r) runs.set(userId, (r = { status: 'idle', current: '', queue: [], base: null, abort: null, resume: null, workflowTask: null, open: new Set(), report: null, runId: null, pending: null, pick: null }));
   return r;
 };
 
@@ -60,13 +58,6 @@ function setStatus(r: UserRun, next: WorkflowStatus): void {
     r.resume?.();
     r.resume = null;
   }
-}
-
-async function closeBrowser(r: UserRun): Promise<void> {
-  const ctx = r.browser;
-  r.browser = null;
-  r.page = null;
-  await ctx?.close().catch(() => undefined);
 }
 
 async function loadSettings(db: SupabaseClient, userId: string): Promise<WorkflowSettingsData> {
@@ -134,7 +125,7 @@ async function startNext(db: SupabaseClient, userId: string): Promise<void> {
     r.base = null;
     r.current = '';
     setStatus(r, 'idle');
-    await closeBrowser(r);
+    browserTab.release(userId);
     runs.delete(userId);
     return;
   }
@@ -187,15 +178,12 @@ async function run(db: SupabaseClient, userId: string, r: UserRun, criteria: Sea
       log,
       ai: (prompt, opts = {}) => askAi(creds, prompt, { ...opts, signal }),
       settings,
-      page: () => {
-        if (!r.page)
-          r.page = (async () => {
-            r.browser = await (await getBrowser()).newContext({ viewport: { width: 1280, height: 900 }, acceptDownloads: false });
-            const page = await r.browser.newPage();
-            page.on('popup', (p) => void p.close());
-            return page;
-          })();
-        return r.page;
+      page: () => browserTab.page(userId),
+      waitForUser: async (message, isDone) => {
+        await log.add('action-required', message, 'Waiting for you in the Browser tab');
+        const ok = await browserTab.waitForUser(userId, message, isDone, signal);
+        if (ok) await log.add('system', 'User action done — continuing');
+        return ok;
       },
       databaseEntries: async (): Promise<DbEntry[]> => {
         const { data, error } = await db
@@ -249,6 +237,7 @@ export const workflow = {
     if (!titles.length) return workflowState(userId);
     const c = { ...criteria, jobTitles: titles };
     setStatus(r, 'running');
+    browserTab.retain(userId);
     const store = userStore(db, userId);
     await store.put('dashboard', c);
     const source = (await store.get('job_source')).source;
@@ -297,6 +286,7 @@ export const workflow = {
     if (!r || r.status === 'idle') return workflowState(userId);
     r.abort?.abort();
     r.abort = null;
+    void browserTab.interrupt(userId);
     r.queue = [];
     r.base = null;
     r.current = '';
@@ -310,7 +300,7 @@ export const workflow = {
     await finishRun(db, r, 'stopped', null);
     r.report = null;
     r.runId = null;
-    await closeBrowser(r);
+    browserTab.release(userId);
     runs.delete(userId);
     return workflowState(userId);
   },
