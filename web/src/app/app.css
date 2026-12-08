@@ -60,6 +60,9 @@
 .auth-back { margin-top: 24px; color: var(--muted); font-size: 14px; }
 .auth-back:hover { color: var(--text); }
 
+/* Admin */
+.admin-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 16px; }
+
 @media (max-width: 760px) {
   .app-shell { flex-direction: column; }
   .app-sidebar { order: 2; position: sticky; top: auto; bottom: 0; z-index: 40; width: 100%; height: auto; flex-direction: row; padding: 6px 4px;

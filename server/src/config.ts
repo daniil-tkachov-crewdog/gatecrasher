@@ -11,4 +11,7 @@ export const config = {
   supabaseSecretKey: process.env.SUPABASE_SECRET_KEY ?? '',
   /** 32 bytes, base64. Encrypts user secrets at rest. Server-only. */
   encryptionKey: process.env.ENCRYPTION_KEY ?? '',
+  /** The one admin account for /admin. Server-only. Admin login is off while either is empty. */
+  adminUsername: process.env.ADMIN_USERNAME ?? '',
+  adminPassword: process.env.ADMIN_PASSWORD ?? '',
 };

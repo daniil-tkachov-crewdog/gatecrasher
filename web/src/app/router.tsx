@@ -19,6 +19,8 @@ import { SettingsPage } from '../features/settings/SettingsPage';
 import { WorkflowSettings } from '../features/settings/components/WorkflowSettings';
 import { AiConnectorsSettings } from '../features/settings/components/AiConnectorsSettings';
 import { EmailConnectorSettings } from '../features/settings/components/EmailConnectorSettings';
+import { AdminLayout } from '../features/admin/AdminLayout';
+import { AdminDashboardPage, AdminSettingsPage, AdminUsersPage, AdminWorkflowPage } from '../features/admin/AdminPages';
 
 export const router = createBrowserRouter([
   { path: '/', element: <LandingPage /> },
@@ -44,6 +46,17 @@ export const router = createBrowserRouter([
       { path: 'settings/workflow', element: <WorkflowSettings /> },
       { path: 'settings/ai', element: <AiConnectorsSettings /> },
       { path: 'settings/email', element: <EmailConnectorSettings /> },
+    ],
+  },
+  {
+    path: '/admin',
+    element: <AdminLayout />,
+    children: [
+      { index: true, element: <Navigate to="dashboard" replace /> },
+      { path: 'dashboard', element: <AdminDashboardPage /> },
+      { path: 'workflow', element: <AdminWorkflowPage /> },
+      { path: 'users', element: <AdminUsersPage /> },
+      { path: 'settings', element: <AdminSettingsPage /> },
     ],
   },
   { path: '*', element: <Navigate to="/" replace /> },
