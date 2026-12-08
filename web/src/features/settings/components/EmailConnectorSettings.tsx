@@ -1,13 +1,12 @@
 // Settings → Email Connector: provider, email + app password, Save (checks and syncs), Sync now, Disconnect, newest inbox
 // messages. Ported from Job Spammer EmailConnectorSettings.tsx. The password is stored encrypted on the server.
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Button, Card, EmptyState, Icon, PageHeader, TextField } from '@gatecrasher/design';
 import { EMAIL_PROVIDERS, type EmailConnectorInfo, type EmailProvider } from '@gatecrasher/scripts/contracts';
 import { api } from '../../../lib/api';
 import { Hint, StatusDot } from './common';
 
-const SYNC_EVERY_MS = 5 * 60_000;
 const when = (ms: number) => new Date(ms).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 
 export function EmailConnectorSettings() {
@@ -19,8 +18,6 @@ export function EmailConnectorSettings() {
   const [port, setPort] = useState('993');
   const [busy, setBusy] = useState<'save' | 'sync' | 'disconnect' | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const busyRef = useRef(busy);
-  busyRef.current = busy;
 
   const run = async (what: 'save' | 'sync' | 'disconnect') => {
     setBusy(what);
@@ -45,7 +42,8 @@ export function EmailConnectorSettings() {
     }
   };
 
-  // Load the saved mailbox, sync if the last sync is old, then every few minutes while this page is open.
+  // Load the saved mailbox. The mailbox is read only on "Sync now" / Save, or when the app needs it
+  // (verification emails while creating a website account).
   useEffect(() => {
     api.settings.email().then((i) => {
       setInfo(i);
@@ -55,13 +53,8 @@ export function EmailConnectorSettings() {
         setHost(i.host);
         setPort(String(i.port));
       }
-      if (i.hasPassword && (!i.lastSyncAt || Date.now() - i.lastSyncAt > SYNC_EVERY_MS)) void run('sync');
     }, (e: Error) => setError(e.message));
-    const t = setInterval(() => {
-      if (!busyRef.current) api.settings.email().then((i) => { if (i.hasPassword && i.status === 'connected') void run('sync'); }, () => undefined);
-    }, SYNC_EVERY_MS);
-    return () => clearInterval(t);
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  }, []);
 
   const p = EMAIL_PROVIDERS.find((o) => o.value === provider) ?? EMAIL_PROVIDERS[0]!;
   const custom = provider === 'custom';
@@ -117,7 +110,7 @@ export function EmailConnectorSettings() {
         {hasSaved && (
           <Card
             title="Inbox"
-            description={`${info?.lastSyncAt ? `Last synced ${when(info.lastSyncAt)}` : 'Not synced yet'} · syncs when you open this page and every 5 minutes while it's open`}
+            description={`${info?.lastSyncAt ? `Last synced ${when(info.lastSyncAt)}` : 'Not synced yet'} · syncs when you click Sync now`}
             actions={<Button disabled={!!busy} onClick={() => void run('sync')}>{syncing ? 'Syncing…' : 'Sync now'}</Button>}
           >
             {info?.messages.length ? (
