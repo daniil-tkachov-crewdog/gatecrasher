@@ -67,6 +67,8 @@ export interface WorkflowContext {
   page(): Promise<Page>;
   /** Database tab entries (company_sources). */
   databaseEntries(): Promise<DbEntry[]>;
+  /** Shows the found jobs on the Dashboard and waits for the user's pick. Null = the run was stopped. */
+  chooseJobs?(jobs: JobAdvert[]): Promise<JobAdvert[] | null>;
 }
 
 /** A job advert found by the Job Search stage. */

@@ -25,6 +25,7 @@ function criteriaOf(body: unknown): SearchCriteria {
     sector: d.sector ?? '',
     companyCount: d.companyCount ?? 10,
     searchProcess: d.searchProcess ?? 'ai',
+    chooseJobs: d.chooseJobs === true,
   };
 }
 
@@ -47,6 +48,12 @@ export const workflowRoutes: FastifyPluginAsync = async (app) => {
   app.post('/pause', async (req) => workflow.pause(db(), uid(req)));
   app.post('/resume', async (req) => workflow.resume(db(), uid(req)));
   app.post('/stop', async (req) => workflow.stop(db(), uid(req)));
+  /** The job adverts the user ticked on the Dashboard (when "Let me choose" is on). */
+  app.post('/select', async (req) => {
+    const raw = (req.body as { urls?: unknown } | null)?.urls;
+    const urls = Array.isArray(raw) ? raw.filter((u): u is string => typeof u === 'string') : [];
+    return workflow.select(db(), uid(req), urls);
+  });
 
   /** The latest saved report, or null. */
   app.get('/last-report', async (req) => {

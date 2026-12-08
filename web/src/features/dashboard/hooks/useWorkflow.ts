@@ -3,7 +3,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { api, type WorkflowState } from '../../../lib/api';
 
 const POLL_MS = 2000;
-const IDLE: WorkflowState = { status: 'idle', current: '', queue: [] };
+const IDLE: WorkflowState = { status: 'idle', current: '', queue: [], pendingJobs: [] };
 
 export function useWorkflow() {
   const [state, setState] = useState<WorkflowState>(IDLE);

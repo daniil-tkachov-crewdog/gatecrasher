@@ -7,7 +7,7 @@ import type { BrowserContext, Page } from 'playwright-core';
 import { askAi } from '@gatecrasher/scripts/shared';
 import { getBrowser } from '@gatecrasher/scripts/shared';
 import type { DbEntry, LogType, ReportOutcome, SearchCriteria, TaskOutcome, WorkflowStatus } from '@gatecrasher/scripts/contracts';
-import { createReport, describeCriteria, runWorkflow, type ReportBuilder, type StepLog, type WorkflowContext, type WorkflowSettingsData } from '@gatecrasher/scripts/pipeline';
+import { createReport, describeCriteria, runWorkflow, type JobAdvert, type ReportBuilder, type StepLog, type WorkflowContext, type WorkflowSettingsData } from '@gatecrasher/scripts/pipeline';
 import { logger, type LogTask } from './logger.js';
 import { userStore } from './store.js';
 import { toDbEntry, type SourceRow } from './rows.js';
@@ -18,6 +18,8 @@ export interface WorkflowState {
   current: string;
   /** Job titles waiting to run. */
   queue: string[];
+  /** Jobs found, waiting for the user to tick the ones to apply to ("Let me choose"). */
+  pendingJobs: JobAdvert[];
 }
 
 interface UserRun {
@@ -34,19 +36,22 @@ interface UserRun {
   runId: string | null;
   browser: BrowserContext | null;
   page: Promise<Page> | null;
+  pending: JobAdvert[] | null;
+  /** Ends the wait for the user's choice: ticked URLs, or null when stopped. */
+  pick: ((urls: string[] | null) => void) | null;
 }
 
 const runs = new Map<string, UserRun>();
 
 const runOf = (userId: string): UserRun => {
   let r = runs.get(userId);
-  if (!r) runs.set(userId, (r = { status: 'idle', current: '', queue: [], base: null, abort: null, resume: null, workflowTask: null, open: new Set(), report: null, runId: null, browser: null, page: null }));
+  if (!r) runs.set(userId, (r = { status: 'idle', current: '', queue: [], base: null, abort: null, resume: null, workflowTask: null, open: new Set(), report: null, runId: null, browser: null, page: null, pending: null, pick: null }));
   return r;
 };
 
 export const workflowState = (userId: string): WorkflowState => {
   const r = runs.get(userId);
-  return r ? { status: r.status, current: r.current, queue: [...r.queue] } : { status: 'idle', current: '', queue: [] };
+  return r ? { status: r.status, current: r.current, queue: [...r.queue], pendingJobs: r.pending ?? [] } : { status: 'idle', current: '', queue: [], pendingJobs: [] };
 };
 
 function setStatus(r: UserRun, next: WorkflowStatus): void {
@@ -200,6 +205,19 @@ async function run(db: SupabaseClient, userId: string, r: UserRun, criteria: Sea
         if (error) throw new Error(error.message);
         return (data as SourceRow[]).map(toDbEntry);
       },
+      chooseJobs: (jobs) =>
+        new Promise<JobAdvert[] | null>((resolve) => {
+          const onAbort = () => r.pick?.(null);
+          r.pending = jobs;
+          r.pick = (urls) => {
+            r.pending = null;
+            r.pick = null;
+            signal.removeEventListener('abort', onAbort);
+            resolve(urls ? jobs.filter((j) => urls.includes(j.url)) : null);
+          };
+          if (signal.aborted) onAbort();
+          else signal.addEventListener('abort', onAbort, { once: true });
+        }),
     };
     summary = await runWorkflow(ctx, criteria, report);
   } catch (err) {
@@ -263,6 +281,14 @@ export const workflow = {
     if (r?.status !== 'paused') return workflowState(userId);
     setStatus(r, 'running');
     await logger(db, userId).add('system', 'Workflow resumed');
+    return workflowState(userId);
+  },
+
+  async select(db: SupabaseClient, userId: string, urls: string[]): Promise<WorkflowState> {
+    const r = runs.get(userId);
+    if (!r?.pick) return workflowState(userId);
+    r.pick(urls);
+    await logger(db, userId, r.runId ?? undefined).add('system', `Jobs chosen: ${urls.length}`);
     return workflowState(userId);
   },
 

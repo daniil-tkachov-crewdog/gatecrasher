@@ -128,6 +128,7 @@ export const api = {
     pause: () => post<WorkflowState>('/workflow/pause'),
     resume: () => post<WorkflowState>('/workflow/resume'),
     stop: () => post<WorkflowState>('/workflow/stop'),
+    select: (urls: string[]) => post<WorkflowState>('/workflow/select', { urls }),
     lastReport: () => get<StoredReport | null>('/workflow/last-report'),
     suggestTitles: (titles: string[]) => post<{ titles: string[] }>('/workflow/suggest-titles', { titles }).then((r) => r.titles),
   },
@@ -154,6 +155,16 @@ export interface WorkflowState {
   status: WorkflowStatus;
   current: string;
   queue: string[];
+  /** Jobs found, waiting for the user to tick the ones to apply to. */
+  pendingJobs: FoundJob[];
+}
+
+/** A job advert found by the workflow. */
+export interface FoundJob {
+  url: string;
+  company: string;
+  title: string;
+  location: string;
 }
 
 /** A saved workflow report with its file title. */

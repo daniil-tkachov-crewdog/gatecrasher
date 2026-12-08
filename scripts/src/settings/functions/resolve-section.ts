@@ -98,6 +98,7 @@ const RESOLVERS: { [K in SettingsSection]: (s: Obj) => SettingsSections[K] } = {
       sector: str(s.sector, '').slice(0, 300),
       companyCount: int(s.companyCount, 10, 1, 100),
       searchProcess: oneOf(s.searchProcess, SEARCH_PROCESS_OPTIONS.map((o) => o.value), 'ai'),
+      chooseJobs: s.chooseJobs === true,
     };
   },
   cv_profile: (s) => {
