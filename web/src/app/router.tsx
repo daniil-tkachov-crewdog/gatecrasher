@@ -4,6 +4,7 @@ import { RequireAuth } from '../features/auth/RequireAuth';
 import { LandingPage } from '../features/landing/LandingPage';
 import { PrivacyPage } from '../features/legal/PrivacyPage';
 import { TermsPage } from '../features/legal/TermsPage';
+import { PricingPage } from '../features/pricing/PricingPage';
 import { ContactPage } from '../features/contact/ContactPage';
 import { SignInPage } from '../features/auth/SignInPage';
 import { DashboardPage } from '../features/dashboard/DashboardPage';
@@ -28,6 +29,7 @@ export const router = createBrowserRouter([
   { path: '/privacy', element: <PrivacyPage /> },
   { path: '/terms', element: <TermsPage /> },
   { path: '/contact', element: <ContactPage /> },
+  { path: '/pricing', element: <PricingPage /> },
   {
     path: '/app',
     element: <RequireAuth><AppLayout /></RequireAuth>,

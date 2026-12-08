@@ -12,12 +12,15 @@ export function LandingPage() {
     <div className="landing">
       <header className="landing-header">
         <span className="brand">Gatecrasher</span>
-        <Link to="/sign-in" className="gc-btn gc-btn--ghost">Sign in</Link>
+        <nav className="landing-header__nav">
+          <Link to="/pricing" className="gc-btn gc-btn--ghost">Pricing</Link>
+          <Link to="/sign-in" className="gc-btn gc-btn--ghost">Sign in</Link>
+        </nav>
       </header>
       <section className="landing-hero">
         <h1>Your job search, on autopilot.</h1>
         <p>Gatecrasher finds open roles directly on company websites, tailors your CV to every job, and submits the applications for you.</p>
-        <div className="landing-hero__cta"><Link to="/app/dashboard" className="gc-btn gc-btn--primary gc-btn--lg">Get started</Link></div>
+        <div className="landing-hero__cta"><Link to="/app/dashboard" className="gc-btn gc-btn--primary gc-btn--lg">Get started</Link><Link to="/pricing" className="gc-btn gc-btn--lg">See pricing</Link></div>
       </section>
       <section className="landing-steps">
         {STEPS.map(([title, text], i) => (

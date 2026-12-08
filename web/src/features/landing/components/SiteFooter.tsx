@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom';
 
 const LINKS = [
+  ['Pricing', '/pricing'],
   ['Privacy Policy', '/privacy'],
   ['Terms of Use', '/terms'],
   ['Contact us', '/contact'],
