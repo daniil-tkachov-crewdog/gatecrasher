@@ -2,6 +2,8 @@ import { createBrowserRouter, Navigate } from 'react-router-dom';
 import { AppLayout } from './AppLayout';
 import { RequireAuth } from '../features/auth/RequireAuth';
 import { LandingPage } from '../features/landing/LandingPage';
+import { PrivacyPage } from '../features/legal/PrivacyPage';
+import { TermsPage } from '../features/legal/TermsPage';
 import { SignInPage } from '../features/auth/SignInPage';
 import { DashboardPage } from '../features/dashboard/DashboardPage';
 import { LogsPage } from '../features/logs/LogsPage';
@@ -20,6 +22,8 @@ import { EmailConnectorSettings } from '../features/settings/components/EmailCon
 export const router = createBrowserRouter([
   { path: '/', element: <LandingPage /> },
   { path: '/sign-in', element: <SignInPage /> },
+  { path: '/privacy', element: <PrivacyPage /> },
+  { path: '/terms', element: <TermsPage /> },
   {
     path: '/app',
     element: <RequireAuth><AppLayout /></RequireAuth>,
