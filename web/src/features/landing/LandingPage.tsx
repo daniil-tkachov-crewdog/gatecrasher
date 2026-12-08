@@ -1,4 +1,5 @@
 import { Link } from 'react-router-dom';
+import { SiteFooter } from './components/SiteFooter';
 
 const STEPS = [
   ['Find', 'Open roles are found directly on company websites.'],
@@ -27,7 +28,7 @@ export function LandingPage() {
           </div>
         ))}
       </section>
-      <footer className="landing-footer">© Gatecrasher</footer>
+      <SiteFooter />
     </div>
   );
 }
