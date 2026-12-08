@@ -57,6 +57,8 @@ export function SavedCvs() {
         >
           {openCv.error ? (
             <p className="gc-error-text">{openCv.error}</p>
+          ) : openCv.url && /\.docx$/i.test(openCv.file.fileName) ? (
+            <p className="gc-muted">DOCX files can't be previewed here. Use "Open in new tab" to download it.</p>
           ) : openCv.url ? (
             <iframe className="gc-pdf-frame" src={openCv.url} title={openCv.file.fileName} />
           ) : (

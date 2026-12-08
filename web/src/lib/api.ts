@@ -109,6 +109,15 @@ export const api = {
   cv: {
     profile: () => get<CVProfile>('/cv/profile'),
     saveProfile: (p: CVProfile) => put<CVProfile>('/cv/profile', p),
+    /** The user's own uploaded CV, or null. */
+    uploaded: () => get<CvFile | null>('/cv/upload'),
+    /** Uploads a PDF/DOCX as the user's own CV, replacing the previous one. */
+    upload: (file: File) =>
+      apiFetch<CvFile>('/cv/upload', {
+        method: 'PUT',
+        body: file,
+        headers: { 'Content-Type': 'application/octet-stream', 'X-File-Name': encodeURIComponent(file.name) },
+      }),
   },
   workflow: {
     dashboard: () => get<Partial<SearchCriteria>>('/workflow/dashboard'),

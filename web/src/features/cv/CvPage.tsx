@@ -8,6 +8,7 @@ import { SavedCvs } from './components/SavedCvs';
 
 export function CvPage() {
   const [uploadOpen, setUploadOpen] = useState(false);
+  const [listKey, setListKey] = useState(0);
 
   return (
     <>
@@ -31,10 +32,10 @@ export function CvPage() {
 
       <section className="gc-stack" style={{ marginTop: 32 }}>
         <h2 className="gc-section-title">Saved CVs</h2>
-        <SavedCvs />
+        <SavedCvs key={listKey} />
       </section>
 
-      {uploadOpen && <CvUploadModal onClose={() => setUploadOpen(false)} />}
+      {uploadOpen && <CvUploadModal onClose={() => setUploadOpen(false)} onSaved={() => setListKey((k) => k + 1)} />}
     </>
   );
 }
