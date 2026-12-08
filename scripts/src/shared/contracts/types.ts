@@ -174,6 +174,9 @@ export interface CvFile {
 /** How long generated CVs are kept. */
 export type CvRetention = 'after-application' | '7d' | '14d' | '30d' | '3m' | '6m'
 
+/** Look of the generated PDF CV (CV creation screen). */
+export type CvStyle = 'classic' | 'sidebar' | 'minimal' | 'executive' | 'banner' | 'timeline' | 'grid' | 'compact' | 'creative' | 'elegant'
+
 /** Settings of the "Generate PDF customised CV" workflow step. */
 export interface PdfCvSettings {
   /** Add a unique ID to the file name: "Fullname-ID.pdf". */
@@ -226,6 +229,8 @@ export interface CVProfile {
   skills: string[]
   /** AI writes the CV assuming no experience in the target field. */
   careerChangeMode: boolean
+  /** Style every generated CV is rendered in. */
+  cvStyle: CvStyle
 }
 
 /** One company block on the CV screen. */

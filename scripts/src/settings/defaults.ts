@@ -69,6 +69,7 @@ export const DEFAULTS: SettingsSections = {
     languages: '',
     skills: [],
     careerChangeMode: true,
+    cvStyle: 'classic',
   },
   personal_info: Object.fromEntries(FORM_FIELD_OPTIONS.map((o) => [o.value, ''])) as unknown as SettingsSections['personal_info'],
 };

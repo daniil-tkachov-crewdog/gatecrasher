@@ -10,6 +10,7 @@
     "./settings": "./src/settings/index.ts",
     "./email": "./src/email/index.ts",
     "./cv": "./src/cv/index.ts",
+    "./cv-styles": "./src/cv/styles/index.ts",
     "./database": "./src/database/index.ts",
     "./job-search": "./src/job-search/index.ts",
     "./pipeline": "./src/pipeline/index.ts"

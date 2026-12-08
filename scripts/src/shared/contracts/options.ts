@@ -1,6 +1,6 @@
 // Fixed option lists shown in dropdowns and settings (job type, seniority, job sources, entry fields, CV retention, email providers).
 // Job search uses companies' own websites only.
-import type { CandidateField, CvRetention, EmailProvider, EntryField, FormField, JobSource, JobType, SearchProcess, Seniority } from './types'
+import type { CandidateField, CvRetention, CvStyle, EmailProvider, EntryField, FormField, JobSource, JobType, SearchProcess, Seniority } from './types'
 
 export const SEARCH_PROCESS_OPTIONS: { value: SearchProcess; label: string }[] = [
   { value: 'scripted', label: 'Scripted' },
@@ -107,4 +107,18 @@ export const CV_RETENTION_OPTIONS: { value: CvRetention; label: string }[] = [
   { value: '30d', label: '30 days' },
   { value: '3m', label: '3 months' },
   { value: '6m', label: '6 months' }
+]
+
+/** CV styles shown on the CV creation screen; the first is the default. */
+export const CV_STYLE_OPTIONS: { value: CvStyle; label: string; description: string }[] = [
+  { value: 'classic', label: 'Classic', description: 'Centered header, navy section rules.' },
+  { value: 'sidebar', label: 'Sidebar', description: 'Dark side column for contacts and skills.' },
+  { value: 'minimal', label: 'Minimal', description: 'Light type, lots of white space, no colour.' },
+  { value: 'executive', label: 'Executive', description: 'Serif type with burgundy heading bars.' },
+  { value: 'banner', label: 'Banner', description: 'Full-width coloured header band.' },
+  { value: 'timeline', label: 'Timeline', description: 'Experience on a vertical timeline.' },
+  { value: 'grid', label: 'Swiss grid', description: 'Section labels in a left column, bold red accents.' },
+  { value: 'compact', label: 'Compact ATS', description: 'Dense, plain and parser-friendly.' },
+  { value: 'creative', label: 'Creative', description: 'Coral accents, numbered sections, skill pills.' },
+  { value: 'elegant', label: 'Elegant', description: 'Centered serif with gold ornamental rules.' },
 ]

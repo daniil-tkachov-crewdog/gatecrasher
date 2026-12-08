@@ -3,6 +3,7 @@ export { loadCandidateProfile } from './functions/load-candidate-profile';
 export { tailorCv, buildCvPrompt, mergeGivenData, CV_FORMAT, type TailorCvResult } from './functions/tailor-cv';
 export { validateCv } from './functions/validate-cv';
 export { renderCvPdf, cvToHtml } from './functions/render-cv-pdf';
+export { SAMPLE_CV } from './styles/cv-html';
 export { saveCv, cvFileName, CV_MAX_AGE_MS } from './functions/save-cv';
 export { purgeExpiredCvs, removeCvAfterApplication } from './functions/purge-cvs';
 export { generateCv } from './functions/generate-cv';

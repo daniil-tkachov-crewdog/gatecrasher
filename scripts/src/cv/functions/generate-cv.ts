@@ -2,7 +2,7 @@
 // 1 "Get candidate's data" — CV tab fields ticked in the step settings.
 // 2 "Get the job description text" — opens the advert in the run's browser tab and reads its text.
 // 3 "Customise the CV" — the editable AI prompt writes the CV as JSON (forced shape).
-// 4 "Generate PDF customised CV" — renders an A4 PDF, saves it to the 'cvs' bucket and Account → Storage.
+// 4 "Generate PDF customised CV" — renders an A4 PDF in the CV style chosen on the CV creation screen, saves it to the 'cvs' bucket and Account → Storage.
 // Ported from Job Spammer steps/cvGeneration.ts.
 import type { JobAdvert, StepLog, WorkflowContext } from '../../pipeline/types';
 import { readJobDescription } from '../../job-search/functions/browser-page';
@@ -72,7 +72,7 @@ export async function generateCv(ctx: WorkflowContext, job: JobAdvert): Promise<
     try {
       const saved = await saveCv(ctx.db, {
         userId: ctx.userId,
-        pdf: await renderCvPdf(cv),
+        pdf: await renderCvPdf(cv, ctx.settings.cvProfile?.cvStyle),
         name: ctx.settings.cvProfile?.name?.trim() || cv.personal.name,
         idGeneration: ctx.settings.pdfCv.idGeneration,
         retention: ctx.settings.pdfCv.retention,

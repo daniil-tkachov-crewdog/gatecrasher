@@ -5,6 +5,7 @@ import { Link } from 'react-router-dom';
 import { Button, Card, ChipInput, EmptyState, Icon, PageHeader, Switch, TextArea, TextField } from '@gatecrasher/design';
 import type { CVExperience, CVProfile } from '@gatecrasher/scripts/contracts';
 import { api } from '../../lib/api';
+import { CvStylePicker } from './components/CvStylePicker';
 
 type TextKey = 'name' | 'phone' | 'email' | 'linkedin' | 'location' | 'nationality' | 'education' | 'certificates' | 'languages';
 
@@ -135,6 +136,10 @@ export function CvCreationPage() {
 
         <Card>
           <Switch label="Career change mode" hint={CAREER_CHANGE_HELP} checked={p.careerChangeMode} onChange={(e) => update({ careerChangeMode: e.target.checked })} />
+        </Card>
+
+        <Card title="CV style" description="Every CV generated for your applications uses this style.">
+          <CvStylePicker value={p.cvStyle} onChange={(cvStyle) => update({ cvStyle })} />
         </Card>
 
         <div className="gc-row" style={{ justifyContent: 'flex-end' }}>

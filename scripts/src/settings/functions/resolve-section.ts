@@ -1,5 +1,6 @@
 import {
   CV_RETENTION_OPTIONS,
+  CV_STYLE_OPTIONS,
   EMAIL_PROVIDERS,
   JOB_SOURCE_OPTIONS,
   JOB_TYPE_OPTIONS,
@@ -129,6 +130,7 @@ const RESOLVERS: { [K in SettingsSection]: (s: Obj) => SettingsSections[K] } = {
       languages: text('languages'),
       skills: (Array.isArray(s.skills) ? s.skills : []).filter((x): x is string => typeof x === 'string' && !!x.trim()).map((x) => x.trim().slice(0, 100)).slice(0, 200),
       careerChangeMode: bool(s.careerChangeMode, d.careerChangeMode),
+      cvStyle: oneOf(s.cvStyle, CV_STYLE_OPTIONS.map((o) => o.value), d.cvStyle),
     };
   },
   personal_info: (s) =>
