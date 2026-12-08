@@ -1,7 +1,7 @@
 import { CANDIDATE_FIELD_OPTIONS, CV_RETENTION_OPTIONS, ENTRY_FIELD_OPTIONS, FORM_FIELD_OPTIONS, JOB_SOURCE_OPTIONS } from '../../shared/contracts';
 import type { SettingsLog, SettingsSections } from '../types';
 
-type Described = 'entry_data' | 'candidate_data' | 'form_fields' | 'pdf_cv' | 'filter' | 'job_source' | 'create_account';
+type Described = 'entry_data' | 'candidate_data' | 'form_fields' | 'pdf_cv' | 'filter' | 'job_source' | 'create_account' | 'apply';
 
 const used = (options: { value: string; label: string }[], s: Record<string, boolean>) => {
   const on = options.filter((o) => s[o.value]).map((o) => o.label);
@@ -50,7 +50,19 @@ export function describeSettingsChange<K extends Described>(section: K, value: S
       const s = v as SettingsSections['create_account'];
       return {
         message: 'Workflow settings saved: Create an account',
-        details: `Enabled: ${s.enabled ? 'yes' : 'no'}; wait for verification email: ${s.codeWaitSec}s; ${extra || 'password unchanged'}`,
+        details: [
+          `Enabled: ${s.enabled ? 'yes' : 'no'}`,
+          `Email: ${s.email || 'Email Connector address'}`,
+          `Password: ${s.generatePassword ? 'unique password generated for each account' : extra || 'fixed password unchanged'}`,
+          `Wait for verification email: ${s.codeWaitSec}s`,
+        ].join('\n'),
+      };
+    }
+    case 'apply': {
+      const s = v as SettingsSections['apply'];
+      return {
+        message: 'Workflow settings saved: Apply',
+        details: `Apply by email when the advert asks for it: ${s.emailApply ? 'on' : 'off'}; SMTP server: ${s.smtpHost ? `${s.smtpHost}:${s.smtpPort}` : 'from the Email Connector provider'}`,
       };
     }
   }

@@ -1,0 +1,327 @@
+// Fill the application form: reads the current page for the AI (summary, form fields and buttons with ids, the whole
+// text when the app is stuck) and carries out the AI's actions. Every frame is read (cross-origin iframes included);
+// each field gets a data-gc-id attribute ("e1", "e2"...) the actions point at.
+// Ported from Job Spammer core/browser/browserController.ts (form reading + actions), Electron webview → Playwright.
+import type { Frame, Page } from 'playwright-core';
+import { pageFrames, uploadFile } from '../../shared/browser-actions';
+
+export interface FormField {
+  id: string;
+  kind: string;
+  label: string;
+  details: string;
+}
+
+export interface FormPage {
+  url: string;
+  title: string;
+  /** URL, title, headings, error messages and the start of the text (for the prompt). */
+  summary: string;
+  fields: FormField[];
+  /** Changes when the page or its fields change (used to see that the app is stuck on the same page). */
+  signature: string;
+}
+
+export type FormAction =
+  | { type: 'fill' | 'select'; id: string; value: string }
+  | { type: 'check'; id: string; value: boolean }
+  | { type: 'choose' | 'click' | 'upload_cv'; id: string }
+  | { type: 'open_job'; id?: string };
+
+const PAGE_TEXT_CHARS = 5_000;
+const FULL_TEXT_CHARS = 40_000;
+const MAX_FIELDS_PER_FRAME = 200;
+const MAX_LINKS_PER_FRAME = 60;
+const ACTION_TIMEOUT_MS = 10_000;
+
+// Runs in a frame: marks and describes form controls first, then buttons and links. Arg: [first id number, limits].
+const READ_FIELDS_JS = `([start, maxFields, maxLinks]) => {
+  let n = start
+  const txt = (s) => String(s || '').replace(/\\s+/g, ' ').trim()
+  const vis = (el) => {
+    const r = el.getBoundingClientRect()
+    if (r.width <= 0 || r.height <= 0) return false
+    const cs = getComputedStyle(el)
+    return cs.visibility !== 'hidden' && cs.display !== 'none' && cs.opacity !== '0'
+  }
+  const labelFor = (el) => {
+    if (el.id) { try { const l = document.querySelector('label[for="' + CSS.escape(el.id) + '"]'); if (l) return l } catch {} }
+    return el.closest('label')
+  }
+  const labelOf = (el) => {
+    const parts = []
+    const lb = el.getAttribute('aria-labelledby')
+    if (lb) parts.push(lb.split(/\\s+/).map((id) => (document.getElementById(id) || {}).innerText || '').join(' '))
+    const l = labelFor(el)
+    if (l) parts.push(l.innerText)
+    parts.push(el.getAttribute('aria-label') || '', el.getAttribute('placeholder') || '', el.getAttribute('title') || '')
+    if (!txt(parts.join(' '))) {
+      let p = el.parentElement
+      for (let i = 0; i < 4 && p; i++, p = p.parentElement) {
+        const t = txt(p.innerText)
+        if (t && t.length < 250) { parts.push(t); break }
+      }
+    }
+    if (!txt(parts.join(' ')) && el.name) parts.push(el.name)
+    const fs = el.closest('fieldset')
+    const lg = fs && fs.querySelector('legend')
+    return txt((lg ? txt(lg.innerText) + ': ' : '') + parts.join(' ')).slice(0, 220)
+  }
+  for (const el of document.querySelectorAll('[data-gc-id]')) el.removeAttribute('data-gc-id')
+  const out = []
+  const add = (el, kind, label, d) => {
+    const id = 'e' + (++n)
+    el.setAttribute('data-gc-id', id)
+    out.push({ id, kind, label, details: d.filter(Boolean).join(', ') })
+  }
+  const CONTROLS = 'input, textarea, select, [contenteditable="true"], [role=combobox], [role=radio], [role=checkbox], [role=switch], [role=option], [role=listbox], [role=textbox]'
+  for (const el of document.querySelectorAll(CONTROLS)) {
+    if (out.length >= maxFields) break
+    const tag = el.tagName.toLowerCase()
+    const type = (el.getAttribute('type') || '').toLowerCase()
+    if (tag === 'input' && ['hidden', 'submit', 'button', 'reset', 'image'].includes(type)) continue
+    const file = tag === 'input' && type === 'file'
+    const box = tag === 'input' && (type === 'checkbox' || type === 'radio')
+    const lab = box ? labelFor(el) : null
+    if (!file && !vis(el) && !(lab && vis(lab))) continue
+    const role = el.getAttribute('role')
+    const kind = tag === 'select' ? 'select' : tag === 'textarea' ? 'textarea' : tag === 'input' ? (type || 'text') : role || 'textbox'
+    const d = []
+    if (el.required || el.getAttribute('aria-required') === 'true') d.push('required')
+    if (el.disabled || el.getAttribute('aria-disabled') === 'true') d.push('disabled')
+    if (box || role === 'radio' || role === 'checkbox' || role === 'switch' || role === 'option') {
+      d.push(el.checked || el.getAttribute('aria-checked') === 'true' || el.getAttribute('aria-selected') === 'true' ? 'checked' : 'unchecked')
+      if (el.name) d.push('group ' + el.name)
+    } else if (tag === 'select') {
+      d.push('value "' + txt((el.selectedOptions[0] || {}).innerText) + '"')
+      d.push('options: ' + [...el.options].slice(0, 60).map((o) => txt(o.innerText)).filter(Boolean).join(' | '))
+    } else if (file) {
+      d.push(el.files && el.files.length ? 'has file ' + el.files[0].name : 'no file', el.accept ? 'accepts ' + el.accept : '')
+    } else if (type === 'password') {
+      d.push(el.value ? 'filled' : 'empty')
+    } else {
+      const v = 'value' in el ? el.value : el.innerText
+      d.push(v ? 'value "' + txt(v).slice(0, 100) + '"' : 'empty')
+      if (role === 'combobox' || el.getAttribute('aria-haspopup')) d.push('dropdown')
+    }
+    if (el.getAttribute('aria-invalid') === 'true') d.push('INVALID')
+    const label = role === 'option' ? txt(el.innerText || el.getAttribute('aria-label')).slice(0, 150) : labelOf(el)
+    add(el, kind, label, d)
+  }
+  let links = 0
+  for (const el of document.querySelectorAll('button, a[href], [role=button], [role=link], [role=tab], [role=menuitem], input[type=submit], input[type=button]')) {
+    if (out.length >= maxFields) break
+    if (el.hasAttribute('data-gc-id') || !vis(el)) continue
+    const tag = el.tagName.toLowerCase()
+    const label = txt(el.innerText || el.value || el.getAttribute('aria-label') || el.title || (el.querySelector('img') || {}).alt).slice(0, 120)
+    if (!label) continue
+    const isLink = tag === 'a' || el.getAttribute('role') === 'link'
+    if (isLink && ++links > maxLinks) continue
+    const d = []
+    if (el.disabled || el.getAttribute('aria-disabled') === 'true') d.push('disabled')
+    if (tag === 'a') d.push('href ' + String(el.getAttribute('href')).slice(0, 120))
+    add(el, isLink ? 'link' : 'button', label, d)
+  }
+  return { fields: out, next: n }
+}`;
+
+// Runs in the main frame: title, headings, error messages and the visible text.
+const READ_SUMMARY_JS = `(max) => {
+  const txt = (s) => String(s || '').replace(/[ \\t]+/g, ' ').replace(/\\n\\s*\\n+/g, '\\n').trim()
+  const vis = (el) => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0 }
+  const heads = [...document.querySelectorAll('h1, h2, h3')].filter(vis).map((h) => txt(h.innerText)).filter(Boolean).slice(0, 12)
+  const errs = [...document.querySelectorAll('[role=alert], [aria-live=assertive], .error, .errors, .invalid-feedback, .field-error, [class*="error-message"], [class*="errorMessage"]')]
+    .filter(vis).map((e) => txt(e.innerText)).filter(Boolean).slice(0, 12)
+  return { title: document.title, heads, errs, text: txt(document.body ? document.body.innerText : '').slice(0, max) }
+}`;
+
+const FULL_TEXT_JS = `() => String(document.body ? document.body.innerText : '').replace(/[ \\t]+/g, ' ').replace(/\\n\\s*\\n+/g, '\\n').trim()`;
+
+/** An element handle found by frame.$ (no DOM types: the server compiles without the DOM lib). */
+type El = NonNullable<Awaited<ReturnType<Frame['$']>>>;
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Dom = any;
+declare const document: Dom;
+declare const CSS: Dom;
+
+const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+
+/** Reads the page for the AI: summary + fields of every frame. */
+export async function readFormPage(page: Page): Promise<FormPage> {
+  const fields: FormField[] = [];
+  let next = 0;
+  for (const frame of pageFrames(page)) {
+    const r = (await frame.evaluate(`(${READ_FIELDS_JS})([${next}, ${MAX_FIELDS_PER_FRAME}, ${MAX_LINKS_PER_FRAME}])`).catch(() => null)) as { fields: FormField[]; next: number } | null;
+    if (!r) continue;
+    fields.push(...r.fields);
+    next = r.next;
+  }
+  const s = ((await page.evaluate(`(${READ_SUMMARY_JS})(${PAGE_TEXT_CHARS})`).catch(() => null)) ?? { title: '', heads: [], errs: [], text: '' }) as {
+    title: string;
+    heads: string[];
+    errs: string[];
+    text: string;
+  };
+  const url = page.url();
+  const summary = [
+    `URL: ${url}`,
+    `Title: ${s.title}`,
+    s.heads.length ? `Headings: ${s.heads.join(' | ')}` : '',
+    s.errs.length ? `Error messages: ${s.errs.join(' | ')}` : '',
+    `Text:\n${s.text}`,
+  ]
+    .filter(Boolean)
+    .join('\n');
+  const signature = `${url.split('#')[0]}\n${s.errs.join('|')}\n${fields.map((f) => `${f.kind}|${f.label}|${f.details}`).join('\n')}`;
+  return { url, title: s.title, summary, fields, signature };
+}
+
+/** Fields as prompt lines: "id | kind | label | details". */
+export const describeFields = (fields: FormField[]): string =>
+  fields.length ? fields.map((f) => `${f.id} | ${f.kind} | ${f.label || '—'} | ${f.details || '—'}`).join('\n') : '(no form fields or buttons found)';
+
+/** The whole text of the page, every frame, top to bottom (for the AI when the app is stuck). */
+export async function readFullText(page: Page): Promise<string> {
+  const parts: string[] = [];
+  for (const [i, frame] of pageFrames(page).entries()) {
+    const t = (await frame.evaluate(FULL_TEXT_JS).catch(() => '')) as string;
+    if (t) parts.push(i === 0 ? t : `--- frame ${frame.url()} ---\n${t}`);
+  }
+  return parts.join('\n\n').slice(0, FULL_TEXT_CHARS);
+}
+
+async function find(page: Page, id: string): Promise<{ el: El; frame: Frame }> {
+  if (!/^e\d+$/.test(id)) throw new Error(`Unknown field id "${id}"`);
+  for (const frame of pageFrames(page)) {
+    const el = await frame.$(`[data-gc-id="${id}"]`).catch(() => null);
+    if (el) return { el, frame };
+  }
+  throw new Error(`Field ${id} is no longer on the page`);
+}
+
+const tagOf = (el: El) => el.evaluate((e) => `${e.tagName.toLowerCase()}:${(e.getAttribute('type') || '').toLowerCase()}`);
+
+async function click(el: El): Promise<void> {
+  try {
+    await el.scrollIntoViewIfNeeded({ timeout: ACTION_TIMEOUT_MS }).catch(() => undefined);
+    await el.click({ timeout: ACTION_TIMEOUT_MS });
+  } catch {
+    await el.evaluate((e) => (e as Dom).click());
+  }
+}
+
+async function fill(page: Page, el: El, value: string): Promise<void> {
+  try {
+    await el.fill(value, { timeout: ACTION_TIMEOUT_MS });
+  } catch {
+    await click(el);
+    await page.keyboard.press('ControlOrMeta+A').catch(() => undefined);
+    await page.keyboard.insertText(value);
+  }
+}
+
+async function select(frame: Frame, el: El, value: string): Promise<void> {
+  if ((await tagOf(el)).startsWith('select:')) {
+    const ok = await el
+      .selectOption({ label: value }, { timeout: ACTION_TIMEOUT_MS })
+      .catch(() => el.selectOption(value, { timeout: ACTION_TIMEOUT_MS }))
+      .then(() => true, () => false);
+    if (ok) return;
+    const label = await el.evaluate((e, v) => {
+      const low = v.toLowerCase().trim();
+      const opts: Dom[] = Array.from((e as Dom).options);
+      return (opts.find((o) => o.innerText.toLowerCase().trim() === low) ?? opts.find((o) => o.innerText.toLowerCase().includes(low)))?.innerText ?? '';
+    }, value);
+    if (!label) throw new Error(`Option "${value}" not found`);
+    await el.selectOption({ label }, { timeout: ACTION_TIMEOUT_MS });
+    return;
+  }
+  // Custom dropdown: open it, type to filter if it is a text box, then click the option.
+  await click(el);
+  if ((await tagOf(el)).startsWith('input:')) await el.fill(value).catch(() => undefined);
+  await sleep(700);
+  const option = frame.getByRole('option', { name: value }).first();
+  if (await option.isVisible().catch(() => false)) return option.click({ timeout: ACTION_TIMEOUT_MS });
+  await frame.getByText(value, { exact: false }).last().click({ timeout: ACTION_TIMEOUT_MS });
+}
+
+async function check(el: El, value: boolean): Promise<void> {
+  const ok = await el.setChecked(value, { timeout: ACTION_TIMEOUT_MS }).then(() => true, () => false);
+  if (ok) return;
+  const checked = await el.evaluate((e) => (e as Dom).checked || e.getAttribute('aria-checked') === 'true');
+  if (checked === value) return;
+  // Hidden custom checkbox / radio: click its label.
+  const clickedLabel = await el.evaluate((e) => {
+    const l = (e.id && document.querySelector(`label[for="${CSS.escape(e.id)}"]`)) || e.closest('label');
+    if (!l) return false;
+    (l as Dom).click();
+    return true;
+  });
+  if (!clickedLabel) await click(el);
+}
+
+async function upload(page: Page, el: El, filePath: string): Promise<void> {
+  if ((await tagOf(el)) === 'input:file') return el.setInputFiles(filePath);
+  const chooser = page.waitForEvent('filechooser', { timeout: 8_000 }).catch(() => null);
+  await click(el);
+  const c = await chooser;
+  if (c) return c.setFiles(filePath);
+  await uploadFile(page, 'input[type=file]', filePath);
+}
+
+export interface ActionDeps {
+  /** Replaces the password placeholder with the real password. */
+  value(v: string): string;
+  cvPath: string;
+  jobUrl: string;
+}
+
+/** Plain description of an action for the history / logs (never shows the real password). */
+export function describeAction(a: FormAction, fields: FormField[]): string {
+  const f = 'id' in a && a.id ? fields.find((x) => x.id === a.id) : undefined;
+  const on = f ? ` "${f.label || f.kind}"` : a.type === 'open_job' ? '' : ` ${'id' in a ? a.id : ''}`;
+  switch (a.type) {
+    case 'fill':
+      return `fill${on} = "${f?.kind === 'password' ? '••••' : a.value}"`;
+    case 'select':
+      return `select${on} = "${a.value}"`;
+    case 'check':
+      return `${a.value ? 'tick' : 'untick'}${on}`;
+    case 'upload_cv':
+      return `upload the CV into${on}`;
+    case 'open_job':
+      return 'open the job advert again';
+    default:
+      return `${a.type}${on}`;
+  }
+}
+
+/** Carries out one AI action on the page. Throws with a plain message when it cannot. */
+export async function runAction(page: Page, a: FormAction, deps: ActionDeps): Promise<void> {
+  if (a.type === 'open_job') {
+    await page.goto(deps.jobUrl, { waitUntil: 'domcontentloaded', timeout: 60_000 });
+    return;
+  }
+  const { el, frame } = await find(page, a.id);
+  switch (a.type) {
+    case 'fill':
+      return fill(page, el, deps.value(String(a.value ?? '')));
+    case 'select':
+      return select(frame, el, String(a.value ?? ''));
+    case 'check':
+      return check(el, a.value !== false);
+    case 'upload_cv':
+      return upload(page, el, deps.cvPath);
+    case 'choose':
+    case 'click':
+      return click(el);
+  }
+}
+
+/** Waits for the page to react after the actions (navigation, new step, validation messages). */
+export async function waitForPage(page: Page): Promise<void> {
+  await sleep(1_500);
+  await page.waitForLoadState('domcontentloaded', { timeout: 30_000 }).catch(() => undefined);
+  await page.waitForLoadState('load', { timeout: 15_000 }).catch(() => undefined);
+  await sleep(1_000);
+}

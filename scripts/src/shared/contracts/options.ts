@@ -73,12 +73,12 @@ export const CANDIDATE_FIELD_OPTIONS: { value: CandidateField; label: string }[]
 ]
 
 /** Settings → Email Connector providers: IMAP server + where to create an app password. */
-export const EMAIL_PROVIDERS: { value: EmailProvider; label: string; host: string; port: number; help: string }[] = [
-  { value: 'gmail', label: 'Gmail', host: 'imap.gmail.com', port: 993, help: 'Turn on 2-Step Verification, then create an app password at myaccount.google.com/apppasswords.' },
-  { value: 'outlook', label: 'Outlook / Hotmail', host: 'outlook.office365.com', port: 993, help: 'Create an app password in your Microsoft account security settings (needs two-step verification).' },
-  { value: 'yahoo', label: 'Yahoo Mail', host: 'imap.mail.yahoo.com', port: 993, help: 'Create an app password in Yahoo Account Security → Generate app password.' },
-  { value: 'icloud', label: 'iCloud Mail', host: 'imap.mail.me.com', port: 993, help: 'Create an app-specific password at account.apple.com → Sign-In and Security.' },
-  { value: 'custom', label: 'Other (IMAP)', host: '', port: 993, help: 'Enter your provider\'s IMAP server (SSL/TLS) and your email password or app password.' }
+export const EMAIL_PROVIDERS: { value: EmailProvider; label: string; host: string; port: number; smtpHost: string; smtpPort: number; help: string }[] = [
+  { value: 'gmail', label: 'Gmail', host: 'imap.gmail.com', port: 993, smtpHost: 'smtp.gmail.com', smtpPort: 465, help: 'Turn on 2-Step Verification, then create an app password at myaccount.google.com/apppasswords.' },
+  { value: 'outlook', label: 'Outlook / Hotmail', host: 'outlook.office365.com', port: 993, smtpHost: 'smtp-mail.outlook.com', smtpPort: 587, help: 'Create an app password in your Microsoft account security settings (needs two-step verification).' },
+  { value: 'yahoo', label: 'Yahoo Mail', host: 'imap.mail.yahoo.com', port: 993, smtpHost: 'smtp.mail.yahoo.com', smtpPort: 465, help: 'Create an app password in Yahoo Account Security → Generate app password.' },
+  { value: 'icloud', label: 'iCloud Mail', host: 'imap.mail.me.com', port: 993, smtpHost: 'smtp.mail.me.com', smtpPort: 587, help: 'Create an app-specific password at account.apple.com → Sign-In and Security.' },
+  { value: 'custom', label: 'Other (IMAP)', host: '', port: 993, smtpHost: '', smtpPort: 465, help: 'Enter your provider\'s IMAP server (SSL/TLS) and your email password or app password.' }
 ]
 
 /** Account → Personal Information fields shown in the "Fill up the forms" step settings. */

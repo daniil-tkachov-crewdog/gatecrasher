@@ -3,8 +3,14 @@
 import type { Page } from 'playwright-core';
 import type { JsonFormat } from '../shared/ai';
 import type { Db } from '../shared/db';
+import type { MailboxCredentials } from '../email/types';
+import type { CreateAccountStored } from '../settings/types';
 import type {
   AiModelSettings,
+  ApplySettings,
+  EmailProvider,
+  FormFieldsSettings,
+  PersonalInfo,
   CandidateDataSettings,
   CVProfile,
   DbEntry,
@@ -51,7 +57,22 @@ export interface WorkflowSettingsData {
   texts: Record<WorkflowTextSetting, string>;
   aiOptions: Record<WorkflowTextSetting, AiModelSettings>;
   cvProfile: CVProfile | null;
+  application: ApplicationSetup;
 }
+
+/** Settings of the Application stage (Create an account → Fill the application form → Apply), read when a run starts. */
+export interface ApplicationSetup {
+  formFields: FormFieldsSettings;
+  personalInfo: PersonalInfo;
+  /** "Create an account" step; `password` = the fixed password ('' if none saved). */
+  account: CreateAccountStored & { password: string };
+  /** Email Connector mailbox, null if none is connected. */
+  mailbox: (MailboxCredentials & { provider: EmailProvider }) | null;
+  apply: ApplySettings;
+}
+
+/** How the user answered an "I'm stuck" request in the Browser tab. */
+export type UserHelp = 'done' | 'skip' | 'timeout' | 'stopped';
 
 export interface WorkflowContext {
   userId: string;
@@ -66,10 +87,14 @@ export interface WorkflowContext {
   /** The user's browser tab (shown live in the Browser tab; opened on first use, kept between runs). */
   page(): Promise<Page>;
   /**
-   * Shows the "Action required" banner in the Browser tab and waits until the user clicks "Done" or `isDone()` is
-   * true (checked every 2 s). False = the run was stopped.
+   * Shows the "Action required" banner in the Browser tab and waits until the user clicks "Done" (or "Skip this
+   * application" when `skippable`), `isDone()` is true (checked every 2 s), `timeoutMs` passes or the run is stopped.
    */
-  waitForUser(message: string, isDone: () => Promise<boolean>): Promise<boolean>;
+  waitForUser(message: string, isDone: () => Promise<boolean>, opts?: { timeoutMs?: number; skippable?: boolean }): Promise<UserHelp>;
+  /** Stops the whole workflow (queued job titles too), like the Stop button. */
+  stopWorkflow(reason: string): Promise<void>;
+  /** Encrypts / decrypts website account passwords (server key). */
+  secrets: { encrypt(plain: string): string; decrypt(cipher: string): string };
   /** Database tab entries (company_sources). */
   databaseEntries(): Promise<DbEntry[]>;
   /** Shows the found jobs on the Dashboard and waits for the user's pick. Null = the run was stopped. */

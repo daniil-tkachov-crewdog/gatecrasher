@@ -6,6 +6,7 @@
 // Ported from Job Spammer steps/cvGeneration.ts.
 import type { JobAdvert, StepLog, WorkflowContext } from '../../pipeline/types';
 import { readJobDescription } from '../../job-search/functions/browser-page';
+import { askUserForHelp } from '../../pipeline/ask-for-help';
 import { aiLabel, errText } from '../../job-search/functions/page-utils';
 import type { CvFile } from '../types';
 import { loadCandidateProfile } from './load-candidate-profile';
@@ -19,7 +20,7 @@ const MIN_DESCRIPTION_CHARS = 200;
 const MAX_DESCRIPTION_CHARS = 15_000;
 
 /** Returns the saved CV, or null if it failed / was stopped. Never throws. */
-export async function generateCv(ctx: WorkflowContext, job: JobAdvert): Promise<CvFile | null> {
+export async function generateCv(ctx: WorkflowContext, job: JobAdvert, opts: { isLast?: boolean } = {}): Promise<CvFile | null> {
   const who = ` — ${job.company}${job.title ? `: ${job.title}` : ''}`;
   const stage = await ctx.log.task('cv', `CV generation${who}`, job.url);
   const fail = async (step: StepLog, title: string, err: unknown): Promise<null> => {
@@ -40,14 +41,38 @@ export async function generateCv(ctx: WorkflowContext, job: JobAdvert): Promise<
     // 2. Get the job description text.
     if (!(await ctx.checkpoint())) return null;
     const step2 = await ctx.log.task('cv', `Step: Get the job description text${who}`, job.url);
-    let description: string;
-    try {
-      description = (await readJobDescription(await ctx.page(), job.url, ctx.signal)).slice(0, MAX_DESCRIPTION_CHARS);
-      if (ctx.signal.aborted) return null;
-      if (description.length < MIN_DESCRIPTION_CHARS) throw new Error(`Only ${description.length} characters of text on the page`);
-    } catch (err) {
-      if (ctx.signal.aborted) return null;
-      return fail(step2, 'Could not read the job description', err);
+    // Read the page; the same error twice → ask the user for help in the Browser tab (they fix the page or skip).
+    let description = '';
+    let lastError: unknown = null;
+    for (let attempt = 1; !description; attempt++) {
+      try {
+        const text = (await readJobDescription(await ctx.page(), job.url, ctx.signal)).slice(0, MAX_DESCRIPTION_CHARS);
+        if (ctx.signal.aborted) return null;
+        if (text.length < MIN_DESCRIPTION_CHARS) throw new Error(`Only ${text.length} characters of text on the page`);
+        description = text;
+      } catch (err) {
+        if (ctx.signal.aborted) return null;
+        lastError = err;
+        if (attempt < 2) continue;
+        const page = await ctx.page();
+        const answer = await askUserForHelp(ctx, {
+          problem: `the job advert page could not be read (${errText(err)})`,
+          who,
+          isLast: !!opts.isLast,
+          isDone: async () => !page.url().startsWith(job.url),
+        });
+        if (answer !== 'done') {
+          if (answer === 'stopped') return null;
+          return fail(step2, 'Could not read the job description', lastError);
+        }
+        try {
+          const text = ((await page.evaluate('document.body ? document.body.innerText : ""')) as string).slice(0, MAX_DESCRIPTION_CHARS);
+          if (text.length < MIN_DESCRIPTION_CHARS) throw new Error(`Only ${text.length} characters of text on the page`);
+          description = text;
+        } catch (e) {
+          return fail(step2, 'Could not read the job description', e);
+        }
+      }
     }
     await step2.end('done', { details: `${description.length} characters\n\n${description}` });
 

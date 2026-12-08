@@ -1,7 +1,7 @@
 // Settings → Workflow: node canvas (n8n-style). One block per step, joined by lines; "Get the entry data" splits into
 // the Web Search and Database Search branches, which join again at "CV generation". Each block shows its status dot
 // (green ready, yellow not aligned with other settings, orange needs setting up, red needs fixing) and a settings
-// button that opens its pop-up. UI only: the backend steps are unchanged.
+// button that opens its pop-up.
 import { useEffect, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { Button, EmptyState, Icon, Modal, PageHeader } from '@gatecrasher/design';
@@ -9,7 +9,7 @@ import { JOB_SOURCE_OPTIONS, type AiConnectorInfo, type JobSource } from '@gatec
 import { api, type WorkflowSettingsBundle } from '../../../lib/api';
 import { useAiConnector } from '../hooks/useAiConnector';
 import { Hint, OptionSelect } from './common';
-import { CandidateDataForm, CreateAccountForm, EntryDataForm, FormFieldsForm, PdfCvForm, TextSettingForm } from './StepForms';
+import { ApplyForm, CandidateDataForm, CreateAccountForm, EntryDataForm, FormFieldsForm, PdfCvForm, TextSettingForm } from './StepForms';
 
 type Tone = 'ok' | 'align' | 'setup' | 'fix';
 interface Status { tone: Tone; text: string }
@@ -98,14 +98,20 @@ function statusOf(id: NodeId, s: WorkflowSettingsBundle, ai: AiConnectorInfo | n
       return { tone: 'ok', text: 'Ready' };
     }
     case 'account':
-      if (!s.createAccount.enabled) return { tone: 'align', text: 'Turned off' };
-      if (!mailbox) return { tone: 'setup', text: 'Connect a mailbox in Settings → Email connector' };
-      if (!s.createAccount.hasPassword) return { tone: 'setup', text: 'Set the account password' };
+      if (!s.createAccount.enabled) return { tone: 'align', text: 'Turned off: sign-up walls ask you for help' };
+      if (!s.createAccount.email && !mailbox) return { tone: 'setup', text: 'Set the account email address' };
+      if (!s.createAccount.generatePassword && !s.createAccount.hasPassword) return { tone: 'setup', text: 'Set the account password' };
+      if (!mailbox) return { tone: 'align', text: 'No mailbox: email verification will ask you for help' };
+      return { tone: 'ok', text: 'Ready (only runs behind a sign-up wall)' };
+    case 'form': {
+      const a = aiStatus(ai);
+      if (a) return a;
+      if (!s.texts.applyFormPrompt?.trim()) return { tone: 'setup', text: 'The AI prompt is empty' };
       return { tone: 'ok', text: 'Ready' };
-    case 'form':
-      return Object.values(s.formFields).some(Boolean) ? { tone: 'ok', text: 'Ready' } : { tone: 'setup', text: 'No form field selected' };
+    }
     case 'apply':
-      return { tone: 'setup', text: 'Not available yet' };
+      if (s.apply.emailApply && !mailbox) return { tone: 'align', text: 'No mailbox: applying by email is not possible' };
+      return { tone: 'ok', text: s.apply.emailApply ? 'Ready (also by email)' : 'Ready' };
     default:
       return { tone: 'ok', text: 'Ready' };
   }
@@ -231,7 +237,7 @@ export function WorkflowSettings() {
       case 'form':
         return <FormFieldsForm {...props} />;
       case 'apply':
-        return <p className="gc-muted" style={{ margin: 0 }}>Finishes the application. Not available yet; no settings.</p>;
+        return <ApplyForm {...props} mailbox={mailbox} />;
     }
   };
 

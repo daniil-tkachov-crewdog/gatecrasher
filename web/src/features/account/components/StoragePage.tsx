@@ -10,6 +10,29 @@ import { ExternalLink, OutcomeBadge, ReportView } from '../../dashboard/componen
 const ACCOUNT_STATUS: Record<SiteAccountStatus, string> = { created: 'Account created', password_reset: 'Password reset', logged_in: 'Logged in' };
 const when = (ms: number) => new Date(ms).toLocaleString();
 
+/** Saved password of a website account: hidden until "Show" is clicked. */
+function AccountPassword({ account }: { account: SiteAccount }) {
+  const [password, setPassword] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  if (!account.hasPassword) return <span className="gc-muted">—</span>;
+  if (password !== null)
+    return (
+      <span className="gc-row" style={{ gap: 6, flexWrap: 'nowrap' }}>
+        <code>{password}</code>
+        <button type="button" className="gc-link" onClick={() => void navigator.clipboard?.writeText(password)}>Copy</button>
+        <button type="button" className="gc-link" onClick={() => setPassword(null)}>Hide</button>
+      </span>
+    );
+  return (
+    <span>
+      <button type="button" className="gc-link" onClick={() => api.account.accountPassword(account.domain, account.email).then((r) => setPassword(r.password), (e: Error) => setError(e.message))}>
+        Show
+      </button>
+      {error && <span className="gc-error-text"> {error}</span>}
+    </span>
+  );
+}
+
 type Folder = 'reports' | 'accounts';
 
 export function StoragePage() {
@@ -86,12 +109,13 @@ export function StoragePage() {
             )}
             {folder === 'accounts' && (
               <>
-                <thead><tr><th>Website</th><th>Email</th><th>Last step</th><th>Last used</th></tr></thead>
+                <thead><tr><th>Website</th><th>Email</th><th>Password</th><th>Last step</th><th>Last used</th></tr></thead>
                 <tbody>
                   {accounts!.map((a) => (
                     <tr key={`${a.domain}|${a.email}`}>
                       <td><ExternalLink url={a.url}>{a.domain}</ExternalLink></td>
                       <td className="gc-muted">{a.email}</td>
+                      <td className="gc-nowrap"><AccountPassword account={a} /></td>
                       <td className="gc-muted gc-nowrap" title={`First created / accessed: ${when(a.createdAt)}`}>{ACCOUNT_STATUS[a.status]}</td>
                       <td className="gc-muted gc-nowrap">{when(a.lastUsedAt)}</td>
                     </tr>

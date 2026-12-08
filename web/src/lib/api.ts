@@ -3,6 +3,7 @@
 import type {
   AiConnectorInfo,
   AiModelSettings,
+  ApplySettings,
   CandidateDataSettings,
   CreateAccountInput,
   CreateAccountSettings,
@@ -68,6 +69,7 @@ export interface WorkflowSettingsBundle {
   texts: Record<WorkflowTextSetting, string>;
   aiOptions: Record<WorkflowTextSetting, AiModelSettings>;
   createAccount: CreateAccountSettings;
+  apply: ApplySettings;
   /** Chosen on the Dashboard; read-only here. */
   searchProcess: SearchProcess;
 }
@@ -88,6 +90,7 @@ export const api = {
     saveText: (key: WorkflowTextSetting, body: { value?: string; aiOptions?: AiModelSettings }) =>
       put<{ value?: string; aiOptions?: AiModelSettings }>(`/settings/workflow/text/${key}`, body),
     saveCreateAccount: (input: CreateAccountInput) => put<CreateAccountSettings>('/settings/workflow/create-account', input),
+    saveApply: (s: ApplySettings) => put<ApplySettings>('/settings/workflow/apply', s),
     ai: () => get<AiConnectorInfo>('/settings/ai'),
     /** `apiKey` empty = keep the saved key. */
     saveAi: (body: { keyName: string; apiKey: string; model?: string; webSearch?: boolean }) => put<AiConnectorInfo>('/settings/ai', body),
@@ -105,6 +108,8 @@ export const api = {
     cvUrl: (id: string) => get<{ url: string }>(`/account/storage/cvs/${encodeURIComponent(id)}/url`),
     reports: () => get<StoredReport[]>('/account/storage/reports'),
     accounts: () => get<SiteAccount[]>('/account/storage/accounts'),
+    /** The saved password of a website account. */
+    accountPassword: (domain: string, email: string) => post<{ password: string }>('/account/storage/accounts/password', { domain, email }),
   },
   cv: {
     profile: () => get<CVProfile>('/cv/profile'),
@@ -150,6 +155,8 @@ export const api = {
     home: () => post<{ ok: boolean }>('/browser/home'),
     /** "Done, continue" in the action-required banner. */
     done: () => post<{ ok: boolean }>('/browser/done'),
+    /** "Skip this application" in the action-required banner. */
+    skip: () => post<{ ok: boolean }>('/browser/skip'),
   },
   database: {
     state: () => get<DbState>('/database'),
@@ -182,6 +189,8 @@ export interface BrowserState {
   url: string;
   loading: boolean;
   action: string | null;
+  /** The banner also offers "Skip this application". */
+  skippable?: boolean;
 }
 
 /** Mouse / keyboard input for the Browser tab. x / y are 0..1 of the live view. */

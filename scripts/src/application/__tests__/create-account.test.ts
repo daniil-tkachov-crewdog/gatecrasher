@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { PASSWORD_TOKEN, buildAccountContext, parseVerificationAnswer, siteDomain, waitForVerificationEmail, withPassword } from '../index';
+import { PASSWORD_TOKEN, buildAccountContext, generatePassword, parseVerificationAnswer, siteDomain, waitForVerificationEmail, withPassword } from '../index';
 import type { WorkflowLog } from '../../pipeline/types';
 
 const mailbox = { host: 'imap.gmail.com', port: 993, email: 'me@mail.com', password: 'app-pass' };
@@ -7,14 +7,25 @@ const log: WorkflowLog = { add: async () => undefined, task: async () => ({ end:
 
 describe('create an account', () => {
   it('is off, missing setup, or ready', () => {
-    expect(buildAccountContext({ enabled: false, codeWaitSec: 120, password: 'x', mailbox }).context).toBeNull();
-    expect(buildAccountContext({ enabled: true, codeWaitSec: 120, password: '', mailbox: { ...mailbox, password: '' } }).missing).toHaveLength(2);
-    const { context } = buildAccountContext({ enabled: true, codeWaitSec: 60, password: 'S3cret!', mailbox });
+    expect(buildAccountContext({ enabled: false, codeWaitSec: 120, email: 'me@mail.com', password: 'x', mailbox }).context).toBeNull();
+    expect(buildAccountContext({ enabled: true, codeWaitSec: 120, email: '', password: '', mailbox: null }).missing).toHaveLength(2);
+    expect(buildAccountContext({ enabled: true, codeWaitSec: 120, email: 'me@mail.com', password: 'p', mailbox: null }).context?.mailbox).toBeNull();
+    const { context } = buildAccountContext({ enabled: true, codeWaitSec: 60, email: 'me@mail.com', password: 'S3cret!', mailbox });
     expect(context?.waitMs).toBe(60_000);
     expect(context?.note).toContain('me@mail.com');
     expect(context?.note).not.toContain('S3cret!');
     expect(withPassword(`${PASSWORD_TOKEN}`, context)).toBe('S3cret!');
     expect(withPassword('plain', context)).toBe('plain');
+  });
+
+  it('generates unique strong passwords', () => {
+    const a = generatePassword();
+    expect(a).toHaveLength(16);
+    expect(a).toMatch(/[a-z]/);
+    expect(a).toMatch(/[A-Z]/);
+    expect(a).toMatch(/\d/);
+    expect(a).toMatch(/[!@#$%*?_-]/);
+    expect(generatePassword()).not.toBe(a);
   });
 
   it('site domain drops www', () => {
@@ -28,7 +39,7 @@ describe('create an account', () => {
   });
 
   it('waits for the site email, skipping others, and returns its code', async () => {
-    const { context } = buildAccountContext({ enabled: true, codeWaitSec: 5, password: 'p', mailbox });
+    const { context } = buildAccountContext({ enabled: true, codeWaitSec: 5, email: 'me@mail.com', password: 'p', mailbox });
     let calls = 0;
     const emails = [
       { id: 'INBOX:1', from: 'news@shop.com', subject: 'Sale', date: Date.now(), text: 'Buy' },

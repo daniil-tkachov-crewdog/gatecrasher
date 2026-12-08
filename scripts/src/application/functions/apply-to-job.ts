@@ -1,0 +1,450 @@
+// Application stage for one job advert, after its CV is ready. Steps (Settings → Workflow):
+// 4 "Create an account"       — only when the site puts a sign-up / log-in wall in front of the form; skipped otherwise.
+// 5 "Fill the application form" — the AI reads each page (fields with ids) and answers with actions the app carries out.
+//                                 Personal Information fields that are filled in are used; anything else the AI decides.
+// 6 "Apply"                   — the click that sends the application and its confirmation; or, when the advert asks to
+//                                 apply by email, the CV + an AI cover letter sent from the user's mailbox.
+// Stuck (the same error twice on a page, or the AI cannot go on): the AI reads the whole page and the job advert and tries
+// again; if that fails too, it asks the user for help in the Browser tab (see pipeline/ask-for-help.ts).
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import type { Page } from 'playwright-core';
+import { APPLY_SYSTEM_NOTE, DEEP_READ_NOTE_TEMPLATE, type CvFile, type SiteAccountStatus } from '../../shared/contracts';
+import { fillTemplate } from '../../shared/template';
+import { loadCandidateProfile } from '../../cv/functions/load-candidate-profile';
+import { aiLabel, errText, extractJson, stepAi } from '../../job-search/functions/page-utils';
+import { askUserForHelp } from '../../pipeline/ask-for-help';
+import type { JobAdvert, StepLog, WorkflowContext } from '../../pipeline/types';
+import { buildAccountContext, findSiteAccount, generatePassword, recordAccount, withPassword, type AccountContext } from './create-account';
+import { describeAction, describeFields, readFormPage, readFullText, runAction, waitForPage, type FormAction, type FormPage } from './form-page';
+import { applicationAddress, parseApplicationEmail, sendEmailApplication, smtpServer, COVER_LETTER_FORMAT } from './send-email-application';
+import { waitForVerificationEmail } from './wait-for-verification-email';
+
+/** Most pages one application may go through. */
+const MAX_PAGES = 40;
+/** Same error this many times on a page → the AI reads the whole page. */
+const DEEP_READ_AFTER = 2;
+const MAX_HISTORY_LINES = 60;
+const MAX_DESCRIPTION_CHARS = 12_000;
+
+export type ApplyStatus = 'submitted' | 'unsuccessful' | 'action-required';
+
+export interface ApplyResult {
+  status: ApplyStatus;
+  reason: string;
+}
+
+export interface ApplyOptions {
+  /** No job comes after this one (an unanswered help request then stops the workflow). */
+  isLast: boolean;
+}
+
+type AiStatus = 'continue' | 'submitted' | 'needs_user' | 'cannot_apply' | 'await_email' | 'account_wall' | 'apply_by_email';
+const STATUSES: AiStatus[] = ['continue', 'submitted', 'needs_user', 'cannot_apply', 'await_email', 'account_wall', 'apply_by_email'];
+const ACTION_TYPES = new Set(['fill', 'select', 'check', 'choose', 'click', 'upload_cv', 'open_job']);
+const ACCOUNT_STATUSES: SiteAccountStatus[] = ['created', 'password_reset', 'logged_in'];
+
+export interface FormAnswer {
+  status: AiStatus;
+  note: string;
+  page: string;
+  final: boolean;
+  email: string;
+  account: SiteAccountStatus | null;
+  actions: FormAction[];
+}
+
+/** The AI's answer for one page. Throws if it is not usable. */
+export function parseFormAnswer(output: string): FormAnswer {
+  const d = extractJson(output) as Record<string, unknown>;
+  if (!d || typeof d !== 'object' || Array.isArray(d)) throw new Error('The AI answer is not a JSON object');
+  const status = String(d.status ?? '') as AiStatus;
+  if (!STATUSES.includes(status)) throw new Error(`Unknown status "${String(d.status)}" in the AI answer`);
+  const actions = (Array.isArray(d.actions) ? d.actions : [])
+    .filter((a): a is Record<string, unknown> => !!a && typeof a === 'object' && ACTION_TYPES.has(String((a as Record<string, unknown>).type)))
+    .map((a): FormAction => {
+      const type = String(a.type) as FormAction['type'];
+      const id = String(a.id ?? '');
+      if (type === 'fill' || type === 'select') return { type, id, value: String(a.value ?? '') };
+      if (type === 'check') return { type, id, value: a.value !== false && a.value !== 'false' };
+      if (type === 'open_job') return { type };
+      return { type, id };
+    });
+  const account = ACCOUNT_STATUSES.includes(d.account as SiteAccountStatus) ? (d.account as SiteAccountStatus) : null;
+  return {
+    status,
+    note: typeof d.note === 'string' ? d.note.trim() : '',
+    page: typeof d.page === 'string' ? d.page : '',
+    final: d.final === true,
+    email: typeof d.email === 'string' ? d.email : '',
+    account,
+    actions,
+  };
+}
+
+/** Personal Information for the prompt: ticked fields; empty ones are sent as "" so the AI decides them. */
+export function personalInfoJson(ctx: WorkflowContext): string {
+  const { personalInfo, formFields } = ctx.settings.application;
+  const out = Object.fromEntries(Object.entries(personalInfo).filter(([k]) => formFields[k as keyof typeof formFields]).map(([k, v]) => [k, v.trim()]));
+  return JSON.stringify(out, null, 2);
+}
+
+const fileSafe = (name: string) => name.replace(/[\\/:*?"<>|]+/g, '-');
+
+/** Downloads the CV PDF to a temp folder (upload fields and email attachments need a file). */
+async function cvOnDisk(ctx: WorkflowContext, cv: CvFile): Promise<{ path: string; cleanup: () => Promise<void> }> {
+  const { data, error } = await ctx.db.storage.from('cvs').download(cv.storagePath);
+  if (error || !data) throw new Error(`Could not read the CV file: ${error?.message ?? 'not found'}`);
+  const dir = await mkdtemp(join(tmpdir(), 'gc-cv-'));
+  const path = join(dir, fileSafe(cv.fileName) || 'CV.pdf');
+  await writeFile(path, Buffer.from(await data.arrayBuffer()));
+  return { path, cleanup: () => rm(dir, { recursive: true, force: true }).catch(() => undefined) };
+}
+
+/** Applies to one job. Returns null if the run was stopped. Never throws. */
+export async function applyToJob(ctx: WorkflowContext, job: JobAdvert, cv: CvFile, opts: ApplyOptions): Promise<ApplyResult | null> {
+  const who = ` — ${job.company}${job.title ? `: ${job.title}` : ''}`;
+  const app = ctx.settings.application;
+  let file: Awaited<ReturnType<typeof cvOnDisk>> | null = null;
+
+  // Timed log entries of steps 4-6 (opened when the step starts, closed when it ends).
+  let accountStep: StepLog | null = null;
+  let formStep: StepLog | null = null;
+  let applyStep: StepLog | null = null;
+  const endSteps = async (outcome: 'done' | 'failed' | 'stopped', details?: string) => {
+    for (const s of [accountStep, formStep, applyStep]) await s?.end(outcome, details ? { details } : undefined);
+    accountStep = formStep = applyStep = null;
+  };
+  const result = async (status: ApplyStatus, reason: string): Promise<ApplyResult> => {
+    await endSteps(status === 'submitted' ? 'done' : 'failed', reason);
+    if (status === 'submitted') await ctx.log.add('apply', `Application submitted${who}`, `${job.url}\n${reason}`);
+    else await ctx.log.add(status === 'action-required' ? 'apply' : 'error', `Application not sent${who}`, `${job.url}\n${reason}`);
+    return { status, reason };
+  };
+  const stopped = async (): Promise<null> => {
+    await endSteps('stopped');
+    return null;
+  };
+
+  try {
+    file = await cvOnDisk(ctx, cv);
+    const page: Page = await ctx.page();
+    const candidate = loadCandidateProfile(ctx.settings.cvProfile, ctx.settings.candidateData).json;
+    const personal = personalInfoJson(ctx);
+    const description = (cv.jobDescription || '').slice(0, MAX_DESCRIPTION_CHARS);
+    const history: string[] = [];
+    const remember = (line: string) => {
+      history.push(line);
+      if (history.length > MAX_HISTORY_LINES) history.splice(0, history.length - MAX_HISTORY_LINES);
+    };
+
+    let account: AccountContext | null = null;
+    let accountSince = 0;
+    // Stuck detection: problems seen on the current page; deep = the AI gets the whole page next time.
+    let lastSignature = '';
+    let problems: string[] = [];
+    let deep = false;
+    let expectChange = false;
+
+    const askHelp = async (problem: string): Promise<'done' | 'skip' | 'stopped'> => {
+      const startUrl = page.url();
+      const startSig = (await readFormPage(page).catch(() => null))?.signature ?? '';
+      const answer = await askUserForHelp(ctx, {
+        problem,
+        who,
+        isLast: opts.isLast,
+        isDone: async () => page.url() !== startUrl && (await readFormPage(page).catch(() => null))?.signature !== startSig,
+      });
+      if (answer === 'done') {
+        remember('The user fixed the page by hand in the Browser tab.');
+        problems = [];
+        deep = false;
+        lastSignature = '';
+      }
+      return answer;
+    };
+    /** A failed try on this page. Returns what to do next. */
+    const failed = async (problem: string): Promise<'retry' | 'skip' | 'stopped'> => {
+      problems.push(problem);
+      await ctx.log.add('error', `Fill the application form: ${problem}${who}`, page.url());
+      if (problems.length < DEEP_READ_AFTER) return 'retry';
+      if (!deep) {
+        deep = true;
+        await ctx.log.add('system', `Stuck on this page — the AI reads the whole page and the job advert${who}`, problems.join('\n'));
+        return 'retry';
+      }
+      const answer = await askHelp(problem);
+      return answer === 'done' ? 'retry' : answer;
+    };
+
+    await ctx.log.add('apply', `Application started${who}`, `${job.url}\nCV: ${cv.fileName}`);
+    await page.goto(job.url, { waitUntil: 'domcontentloaded', timeout: 120_000 });
+    await waitForPage(page);
+
+    for (let i = 0; i < MAX_PAGES; i++) {
+      if (!(await ctx.checkpoint())) return stopped();
+      const form: FormPage = await readFormPage(page);
+      if (form.signature !== lastSignature) {
+        // Moved on: a new page (or the page changed).
+        if (lastSignature) remember(`--- next page: ${form.url}`);
+        lastSignature = form.signature;
+        problems = [];
+        deep = false;
+        expectChange = false;
+      } else if (expectChange) {
+        expectChange = false;
+        const next = await failed('the page did not move on after the actions (a field may be missing or wrong)');
+        if (next === 'stopped') return stopped();
+        if (next === 'skip') return result('action-required', `Stuck on ${form.url}: the page did not move on`);
+      }
+
+      // Ask the AI what to do on this page.
+      let prompt =
+        fillTemplate(ctx.settings.texts.applyFormPrompt, {
+          JOB_URL: job.url,
+          TODAY: new Date().toISOString().slice(0, 10),
+          CANDIDATE_DATA: candidate,
+          PERSONAL_INFO: personal,
+          CV_FILE: cv.fileName,
+          HISTORY: history.length ? history.join('\n') : '(nothing yet)',
+          PAGE: form.summary,
+          FIELDS: describeFields(form.fields),
+        }) +
+        APPLY_SYSTEM_NOTE +
+        (account?.note ?? '');
+      if (deep)
+        prompt += fillTemplate(DEEP_READ_NOTE_TEMPLATE, {
+          PROBLEMS: problems.map((p) => `- ${p}`).join('\n'),
+          FULL_PAGE: await readFullText(page),
+          JOB_DESCRIPTION: description || '(not available)',
+        });
+      const task = await ctx.log.task('ai', `AI task: ${deep ? 'read the whole page and ' : ''}fill the application page${who}`, prompt);
+      let answer: FormAnswer;
+      try {
+        const res = await ctx.ai(prompt, stepAi(ctx.settings.aiOptions.applyFormPrompt));
+        await task.end('done');
+        await ctx.log.add('ai', `AI output (${aiLabel(res)}): application page${who}`, res.output);
+        answer = parseFormAnswer(res.output);
+      } catch (err) {
+        if (ctx.signal.aborted) return stopped();
+        await task.end('failed');
+        const next = await failed(`the AI answer could not be used (${errText(err)})`);
+        if (next === 'stopped') return stopped();
+        if (next === 'skip') return result('action-required', `Stuck on ${form.url}: ${errText(err)}`);
+        continue;
+      }
+      if (answer.note) remember(`Page ${form.url}: ${answer.note}`);
+
+      // Step 5 starts on the first application form page (step 4 ends there if it ran).
+      if (answer.page === 'application_form' && !formStep) {
+        if (accountStep) {
+          await accountStep.end('done');
+          accountStep = null;
+        }
+        formStep = await ctx.log.task('apply', `Step 5: Fill the application form${who}`, form.url);
+      }
+
+      switch (answer.status) {
+        case 'submitted': {
+          if (!applyStep) applyStep = await ctx.log.task('apply', `Step 6: Apply${who}`, form.url);
+          return result('submitted', answer.note || 'The website confirmed the application');
+        }
+
+        case 'cannot_apply': {
+          if (!deep) {
+            deep = true;
+            problems.push(`the AI found no way to apply: ${answer.note}`);
+            await ctx.log.add('system', `No way to apply found — the AI reads the whole page and the job advert${who}`, answer.note);
+            continue;
+          }
+          return result('unsuccessful', answer.note || 'No way to apply on this page');
+        }
+
+        case 'needs_user': {
+          const next = await failed(answer.note || 'the AI needs a person for this page');
+          if (next === 'stopped') return stopped();
+          if (next === 'skip') return result('action-required', `Needed your help on ${form.url}: ${answer.note}`);
+          continue;
+        }
+
+        case 'apply_by_email': {
+          if (!(await ctx.checkpoint())) return stopped();
+          const to = applicationAddress(answer.email, await readFullText(page));
+          if (!to) {
+            const next = await failed(`the advert asks to apply by email but the address "${answer.email}" is not on the page`);
+            if (next === 'stopped') return stopped();
+            if (next === 'skip') return result('action-required', 'Apply by email: no valid address found on the advert');
+            continue;
+          }
+          applyStep = await ctx.log.task('apply', `Step 6: Apply — by email to ${to}${who}`, job.url);
+          if (!app.apply.emailApply) return result('unsuccessful', `The advert asks to apply by email (${to}); "Apply by email" is off in the Apply step settings`);
+          if (!app.mailbox) {
+            await ctx.log.add('action-required', `Email is not connected: cannot apply by email${who}`, `The advert asks to send the CV to ${to}. Connect a mailbox in Settings → Email Connector.`);
+            return result('action-required', `Apply by email to ${to}: no mailbox connected (Settings → Email Connector)`);
+          }
+          const coverPrompt = fillTemplate(ctx.settings.texts.coverLetterPrompt, {
+            JOB_URL: job.url,
+            COMPANY: job.company,
+            JOB_TITLE: job.title || '(see the advert)',
+            TO: to,
+            TODAY: new Date().toISOString().slice(0, 10),
+            JOB_DESCRIPTION: description || (await readFullText(page)),
+            CANDIDATE_DATA: candidate,
+            CV_FILE: cv.fileName,
+          });
+          const ai = await ctx.log.task('ai', `AI task: write the application email${who}`, coverPrompt);
+          let mail: { subject: string; body: string };
+          try {
+            const res = await ctx.ai(coverPrompt, { format: COVER_LETTER_FORMAT, ...stepAi(ctx.settings.aiOptions.coverLetterPrompt) });
+            await ai.end('done');
+            await ctx.log.add('ai', `AI output (${aiLabel(res)}): application email${who}`, res.output);
+            mail = parseApplicationEmail(res.output);
+          } catch (err) {
+            if (ctx.signal.aborted) return stopped();
+            await ai.end('failed');
+            return result('unsuccessful', `Apply by email: the email could not be written (${errText(err)})`);
+          }
+          if (!(await ctx.checkpoint())) return stopped();
+          const server = smtpServer(app.apply, app.mailbox.provider, app.mailbox.host);
+          try {
+            const id = await sendEmailApplication(app.mailbox, server, {
+              to,
+              subject: mail.subject,
+              body: mail.body,
+              cvPath: file.path,
+              fromName: ctx.settings.cvProfile?.name?.trim() ?? '',
+            });
+            await ctx.log.add('apply', `Application email sent to ${to}${who}`, `From: ${app.mailbox.email}\nSubject: ${mail.subject}\nAttachment: ${cv.fileName}\n${id ? `Message id: ${id}\n` : ''}\n${mail.body}`);
+            return result('submitted', `Sent by email to ${to}`);
+          } catch (err) {
+            await ctx.log.add('error', `Could not send the application email${who}`, `${server.host}:${server.port}\n${errText(err)}`);
+            return result('unsuccessful', `Apply by email to ${to} failed: ${errText(err)}`);
+          }
+        }
+
+        case 'account_wall': {
+          if (account) {
+            const next = await failed('the sign-up / log-in wall is still there');
+            if (next === 'stopped') return stopped();
+            if (next === 'skip') return result('action-required', `Stuck at the sign-up / log-in wall on ${form.url}`);
+            continue;
+          }
+          // Step 4: Create an account.
+          accountStep = await ctx.log.task('apply', `Step 4: Create an account${who}`, form.url);
+          const email = app.account.email || app.mailbox?.email || '';
+          let password = '';
+          let reused = false;
+          if (email) {
+            const saved = await findSiteAccount(ctx.db, ctx.userId, form.url, email);
+            if (saved?.passwordCipher) {
+              try {
+                password = ctx.secrets.decrypt(saved.passwordCipher);
+                reused = true;
+              } catch {
+                /* unreadable: make a new one */
+              }
+            }
+          }
+          if (!password) password = app.account.generatePassword ? generatePassword() : app.account.password;
+          const built = buildAccountContext({ enabled: app.account.enabled, codeWaitSec: app.account.codeWaitSec, email, password, mailbox: app.mailbox });
+          if (!built.context) {
+            const why = app.account.enabled ? `Create an account: ${built.missing.join('; ')}` : 'the site needs an account and the "Create an account" step is turned off';
+            await ctx.log.add('action-required', `Cannot create an account${who}`, `${form.url}\n${why}`);
+            const answer = await askHelp(`${why}. Sign up or log in yourself in the Browser tab, then click "Done, continue".`);
+            if (answer === 'stopped') return stopped();
+            if (answer === 'skip') return result('action-required', `Sign-up / log-in needed on ${form.url}: ${why}`);
+            continue;
+          }
+          account = built.context;
+          accountSince = Date.now();
+          remember(
+            reused
+              ? `Account step: an account with ${email} was already made on this site; log in with it (the saved password).`
+              : `Account step: create an account with ${email}${app.account.generatePassword ? ' (unique password made by the app)' : ''}.`,
+          );
+          await ctx.log.add('apply', reused ? `Using the saved account${who}` : `Creating an account with ${email}${who}`, form.url);
+          continue;
+        }
+
+        case 'await_email': {
+          if (!account) {
+            const next = await failed('the page waits for an email but no account step ran');
+            if (next === 'stopped') return stopped();
+            if (next === 'skip') return result('action-required', `Email verification needed on ${form.url}`);
+            continue;
+          }
+          if (!account.mailbox) {
+            await ctx.log.add(
+              'action-required',
+              `Email is not connected: the account cannot be created${who}`,
+              `${form.url}\nThe website wants email verification (${answer.note || 'code / link by email'}). Connect a mailbox in Settings → Email Connector.`,
+            );
+            const help = await askHelp('the website wants email verification and no mailbox is connected. Verify the account yourself, then click "Done, continue".');
+            if (help === 'stopped') return stopped();
+            if (help === 'skip') return result('action-required', `Email verification needed on ${form.url}: no mailbox connected`);
+            continue;
+          }
+          const found = await waitForVerificationEmail({ log: ctx.log, ai: (p) => ctx.ai(p), signal: ctx.signal }, account, form.url, answer.note, accountSince, who);
+          if (ctx.signal.aborted) return stopped();
+          if (!found) {
+            const next = await failed(`no verification email arrived in ${Math.round(account.waitMs / 1000)} s`);
+            if (next === 'stopped') return stopped();
+            if (next === 'skip') return result('action-required', `No verification email from ${form.url}`);
+            continue;
+          }
+          remember(
+            `Verification email "${found.subject}": code ${found.code || '—'}; link ${found.link ? 'opened by the app' : '—'}; instructions: ${found.instructions || '—'}`,
+          );
+          if (found.link) {
+            await page.goto(found.link, { waitUntil: 'domcontentloaded', timeout: 60_000 }).catch(() => undefined);
+            await waitForPage(page);
+          }
+          continue;
+        }
+
+        case 'continue': {
+          if (!answer.actions.length) {
+            const next = await failed(answer.note ? `no actions for this page (${answer.note})` : 'no actions for this page');
+            if (next === 'stopped') return stopped();
+            if (next === 'skip') return result('action-required', `Stuck on ${form.url}`);
+            continue;
+          }
+          if (answer.account && account) await recordAccount(ctx.db, ctx.userId, ctx.log, form.url, account, answer.account, who, ctx.secrets.encrypt);
+          if (answer.final && !applyStep) applyStep = await ctx.log.task('apply', `Step 6: Apply${who}`, form.url);
+          const done: string[] = [];
+          let actionError = '';
+          for (const a of answer.actions) {
+            if (ctx.signal.aborted) return stopped();
+            try {
+              await runAction(page, a, { value: (v) => withPassword(v, account), cvPath: file.path, jobUrl: job.url });
+              done.push(describeAction(a, form.fields));
+            } catch (err) {
+              actionError = `${describeAction(a, form.fields)} failed: ${errText(err)}`;
+              break;
+            }
+          }
+          if (done.length) remember(done.join('; '));
+          await ctx.log.add('apply', `Page actions${who}`, `${form.url}\n${[...done, actionError].filter(Boolean).join('\n')}`);
+          await waitForPage(page);
+          if (actionError) {
+            lastSignature = (await readFormPage(page).catch(() => null))?.signature ?? lastSignature;
+            const next = await failed(actionError);
+            if (next === 'stopped') return stopped();
+            if (next === 'skip') return result('action-required', `Stuck on ${form.url}: ${actionError}`);
+            continue;
+          }
+          expectChange = true;
+          continue;
+        }
+      }
+    }
+    return result('action-required', `Gave up after ${MAX_PAGES} pages without a confirmation`);
+  } catch (err) {
+    if (ctx.signal.aborted) return stopped();
+    await ctx.log.add('error', `Application error${who}`, errText(err));
+    return result('unsuccessful', `Application error: ${errText(err)}`);
+  } finally {
+    await file?.cleanup();
+  }
+}

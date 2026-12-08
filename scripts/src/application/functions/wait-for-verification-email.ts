@@ -54,7 +54,7 @@ const sleep = (ms: number, signal: AbortSignal) =>
 
 /**
  * Waits for the website's email (code / link / instructions). `since` = when the account step started (epoch ms).
- * Returns null on timeout or stop. Never throws.
+ * Returns null on timeout, stop or when no mailbox is connected. Never throws.
  */
 export async function waitForVerificationEmail(
   deps: VerificationDeps,
@@ -65,12 +65,14 @@ export async function waitForVerificationEmail(
   who: string,
 ): Promise<VerificationEmail | null> {
   const fetchEmails = deps.fetchEmails ?? fetchNewEmails;
-  const task = await deps.log.task('apply', `Step: Create an account — waiting for the verification email${who}`, `${ctx.mailbox.email}\n${expected}`);
+  const mailbox = ctx.mailbox;
+  if (!mailbox) return null;
+  const task = await deps.log.task('apply', `Step 4: Create an account — waiting for the verification email${who}`, `${mailbox.email}\n${expected}`);
   const end = Date.now() + ctx.waitMs;
   let lastError = '';
   while (!deps.signal.aborted && Date.now() < end) {
     try {
-      const emails = (await fetchEmails(ctx.mailbox, since - LOOKBACK_MS, ctx.seen)).slice(0, MAX_EMAILS_PER_ASK);
+      const emails = (await fetchEmails(mailbox, since - LOOKBACK_MS, ctx.seen)).slice(0, MAX_EMAILS_PER_ASK);
       if (emails.length) {
         const prompt = fillTemplate(VERIFY_EMAIL_PROMPT_TEMPLATE, { SITE: siteUrl, EXPECTED: expected || '—', EMAILS: emails.map(emailBlock).join('\n\n') });
         const ai = await deps.log.task('ai', `AI task: read the verification email${who}`, prompt);

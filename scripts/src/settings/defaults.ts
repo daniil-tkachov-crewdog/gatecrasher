@@ -4,6 +4,7 @@ import {
   CAREER_LINKS_PROMPT_TEMPLATE,
   AGENCY_SOURCES_PROMPT_TEMPLATE,
   APPLY_FORM_PROMPT_TEMPLATE,
+  COVER_LETTER_PROMPT_TEMPLATE,
   CUSTOMISE_CV_PROMPT_TEMPLATE,
   ENTRY_FIELD_OPTIONS,
   FORM_FIELD_OPTIONS,
@@ -27,6 +28,7 @@ export const TEXT_SETTINGS: Record<WorkflowTextSetting, { label: string; default
   verifyJobsPrompt: { label: 'Scripted search: verify job adverts prompt', default: VERIFY_JOBS_PROMPT_TEMPLATE },
   customiseCvPrompt: { label: 'Customise the CV prompt', default: CUSTOMISE_CV_PROMPT_TEMPLATE },
   applyFormPrompt: { label: 'Fill up the forms prompt', default: APPLY_FORM_PROMPT_TEMPLATE },
+  coverLetterPrompt: { label: 'Apply by email: cover letter prompt', default: COVER_LETTER_PROMPT_TEMPLATE },
 };
 
 export const TEXT_SETTING_KEYS = Object.keys(TEXT_SETTINGS) as WorkflowTextSetting[];
@@ -52,7 +54,8 @@ export const DEFAULTS: SettingsSections = {
   job_source: { source: 'companies' },
   text_settings: Object.fromEntries(TEXT_SETTING_KEYS.map((k) => [k, TEXT_SETTINGS[k].default])) as Record<WorkflowTextSetting, string>,
   ai_options: Object.fromEntries(TEXT_SETTING_KEYS.map((k) => [k, { model: '', webSearch: null }])) as SettingsSections['ai_options'],
-  create_account: { enabled: true, codeWaitSec: 120 },
+  create_account: { enabled: true, email: '', generatePassword: false, codeWaitSec: 120 },
+  apply: { emailApply: true, smtpHost: '', smtpPort: 465 },
   ai_connector: { keyName: '', maskedKey: '', model: '', webSearch: true, status: 'missing', message: '', models: [] },
   email_connector: { provider: 'gmail', email: '', host: '', port: 993, status: 'missing', message: '', lastSyncAt: null, messages: [] },
   dashboard: {},

@@ -60,4 +60,9 @@ export const browserRoutes: FastifyPluginAsync = async (app) => {
     if (browserTab.confirm(uid(req))) await logger(app.supabase!, uid(req)).add('system', 'User clicked Done in the Browser tab');
     return { ok: true };
   });
+
+  app.post('/skip', async (req) => {
+    if (browserTab.skip(uid(req))) await logger(app.supabase!, uid(req)).add('system', 'User clicked "Skip this application" in the Browser tab');
+    return { ok: true };
+  });
 };

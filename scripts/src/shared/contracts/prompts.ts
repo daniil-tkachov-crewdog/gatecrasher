@@ -217,15 +217,14 @@ Form fields and buttons on the page (id | kind | label | details):
 {FIELDS}
 
 Rules:
-- Fill every required field and every field you can answer truthfully from the data above. Leave optional fields empty if the data has no answer.
-- Never invent contact details, dates, qualifications or employers. For a question the data does not answer,
-  pick the most neutral option ("Prefer not to say" / "I do not wish to answer") if there is one; otherwise leave it.
-- Opinion, personality, motivation, preference or scenario questions ("Which trait do you align with?", "What motivates you?",
-  "What would you do?"): these have no right or wrong answer. Read the question and its options and pick the answer that best
-  fits the candidate and the job. Always answer them, especially when required. Free-text versions: write a short, positive answer.
-- Personal / diversity questions: answer only from the personal information above; if a field is missing, choose "Prefer not to say" if offered.
+- Fill every required field and every field you can answer from the data above.
+- Contact details, employers, dates and qualifications: use only the candidate data; never invent them.
+- Any other question the data does not answer (personal / diversity, eligibility, right to work, sponsorship, notice period,
+  salary, availability, opinion, motivation, scenario...): decide the best answer yourself from the candidate data and the job.
+  Always answer required questions. Free-text answers: short, positive, in the candidate's voice.
+- Personal / diversity questions: use the personal information above when the field has a value; when it is empty, decide the
+  answer yourself ("Prefer not to say" is fine when offered).
 - "How did you hear about us?" (or similar) when required: pick a random option from the ones offered (if it is a text field, write a plausible answer).
-- Yes/No eligibility questions (right to work, sponsorship, notice period, salary): answer only if the data clearly says; otherwise leave them and set status "needs_user".
 - Upload the CV into the CV/resume upload field with "upload_cv". Do not upload it into cover letter or other fields.
 - Accept required privacy / terms checkboxes.
 - Custom dropdowns: "click" the field to open it; its options appear on the next page read.
@@ -233,7 +232,7 @@ Rules:
 - Skip fields that already hold the right value.
 - End the actions with ONE "click" on the button that moves the application forward (Apply, Next, Continue, Review, Submit).
   Nothing may come after that click.
-- If the page asks to log in, create an account, or solve a captcha, return status "needs_user".
+- Captcha, or anything you really cannot do: return status "needs_user".
 - If the page confirms the application was sent (thank you / application received), return status "submitted" with no actions.
 - If this is not an application page and there is no way forward, return status "cannot_apply".
 
@@ -251,13 +250,14 @@ Return only JSON, no other text:
 
 /**
  * "Create an account": added to the "Fill up the forms" prompt when the step is on (not editable).
- * {EMAIL} — the email address linked in Settings → Email Connector
+ * {EMAIL} — the account email from the step settings (or the Email Connector address)
  * {PASSWORD} — a placeholder the app replaces with the real password (the AI never sees it)
  */
 export const CREATE_ACCOUNT_NOTE_TEMPLATE = `
 
 CREATE AN ACCOUNT ("Create an account" step is on). These rules replace the rule about log-in / create-account pages:
-- Sign-up / register / log-in wall: create an account with email "{EMAIL}" and password {PASSWORD}.
+- Sign-up / register / log-in wall: create an account with email "{EMAIL}" and password {PASSWORD}
+  (if the history says an account was already created on this site, log in with them instead).
   Write exactly {PASSWORD} as the value of EVERY password and confirm-password field (the app puts the real password in).
   Fill the other sign-up fields from the candidate data and accept the required terms.
   If the page offers to apply as a guest / without an account, do that instead.
@@ -301,3 +301,66 @@ From it take:
 
 Return only JSON, no other text:
 {"found": true | false, "email": <index of the email>, "code": "string", "link": "string", "instructions": "string"}`
+
+
+/**
+ * Fill the application form: added to every form prompt by the app (not editable), so the app can tell which workflow
+ * step a page belongs to and how the advert wants applications.
+ */
+export const APPLY_SYSTEM_NOTE = `
+
+APP RULES (always apply; they override the rules above where they differ):
+- "page" in the answer: "job_advert" (the advert itself, with an Apply button), "account_wall" (sign-up / register / log-in
+  page standing in front of the application), "application_form", "confirmation" (application sent) or "other".
+- Job advert page: click its Apply / Apply now button (status "continue"). If the advert says to apply by sending a CV / cover
+  letter to an email address (and has no online form or Apply button), return status "apply_by_email" with no actions and put
+  that address, exactly as written on the page, in "email".
+- Sign-up / register / log-in wall and the history does not show the account step yet: return status "account_wall" with no
+  actions. If the page offers to apply as a guest / without an account, do that instead.
+- Set "final": true when the last click of this page sends the application (Submit / Send application), otherwise false.
+- Extra JSON fields: "page": "...", "final": true | false, "email": "" (only for "apply_by_email").
+- Allowed status also: "account_wall", "apply_by_email".`
+
+/** Fill the application form: added when the app is stuck on a page (2 failed tries) — the AI gets the whole page. */
+export const DEEP_READ_NOTE_TEMPLATE = `
+
+THE APP IS STUCK ON THIS PAGE. Earlier tries on it failed:
+{PROBLEMS}
+
+Below is the whole text of the page (every frame, top to bottom) and the job advert. Read all of it, find what blocks the
+application (a missed required field, an error message, a wrong option, a hidden step, a button lower on the page...) and
+answer with the actions that fix it. Use status "needs_user" only if a person really has to do it (captcha, phone code...).
+
+Whole page text:
+{FULL_PAGE}
+
+Job advert text:
+{JOB_DESCRIPTION}`
+
+/**
+ * Apply step, "Apply by email": the AI writes the email that carries the CV.
+ * {JOB_URL}, {COMPANY}, {JOB_TITLE}, {TO} — the job advert, company, title and the address from the advert
+ * {JOB_DESCRIPTION} — the advert text; {CANDIDATE_DATA} — CV tab fields ticked in "Get candidate's data"
+ * {CV_FILE} — the attached CV; {TODAY} — today's date
+ */
+export const COVER_LETTER_PROMPT_TEMPLATE = `Write the email a candidate sends to apply for a job. The CV is attached as {CV_FILE}.
+Job advert: {JOB_URL}
+Company: {COMPANY}
+Job title: {JOB_TITLE}
+Send to: {TO}
+Today: {TODAY}
+
+Job advert text:
+{JOB_DESCRIPTION}
+
+Candidate data (CV tab, JSON):
+{CANDIDATE_DATA}
+
+Rules:
+- Subject: what the advert asks for (e.g. a job reference) or "Application for <job title> — <candidate name>".
+- Body: a short cover letter, 120-200 words, plain text, no placeholders. Greeting, why the candidate fits this job (2-3 facts
+  from the candidate data that match the advert), mention the attached CV, polite close with the candidate's name, phone and email.
+- Never invent experience, qualifications or contact details. Follow any instruction the advert gives for applications.
+
+Return only JSON, no other text:
+{"subject": "string", "body": "string"}`

@@ -11,7 +11,7 @@ describe('describeSettingsChange', () => {
 
   it('describes create account without the password', () => {
     expect(describeSettingsChange('create_account', DEFAULTS.create_account, 'new password stored').details).toBe(
-      'Enabled: yes; wait for verification email: 120s; new password stored',
+      'Enabled: yes\nEmail: Email Connector address\nPassword: new password stored\nWait for verification email: 120s',
     );
   });
 });

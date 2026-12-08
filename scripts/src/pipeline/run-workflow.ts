@@ -5,11 +5,12 @@
 // - Scripted: 2 "Identify job sources (AI)", 3 "Filter out potential job adverts", 4 "Verify them (AI)", 5 "Save".
 // - Database Search: the Database tab's stored links, filtered by script and checked live (no AI).
 // Where to look = Recruitment agencies: step 2 is "Identify recruitment agencies"; the rest is the same.
-// Job search uses only the company's own website. Then for each job advert: CV Generation stage. The Application stage
-// is not available yet, so each job ends with its CV saved and is marked "not processed" in the report.
+// Job search uses only the company's own website. Then for each job advert: CV Generation stage, then the Application
+// stage (4 Create an account — only behind a sign-up wall, 5 Fill the application form, 6 Apply).
 import { JOB_SOURCE_OPTIONS, jobSourceWords, searchProcessLabel, type SearchCriteria } from '../shared/contracts';
 import { describeValues } from '../shared/template';
 import { generateCv } from '../cv/functions/generate-cv';
+import { applyToJob } from '../application/functions/apply-to-job';
 import { purgeExpiredCvs } from '../cv/functions/purge-cvs';
 import { getEntryData, type EntryValues } from '../job-search/functions/entry-data';
 import { identifyJobSources } from '../job-search/functions/identify-job-sources';
@@ -134,27 +135,37 @@ async function chooseJobs(ctx: WorkflowContext, jobs: JobAdvert[], report: Repor
   return picked;
 }
 
-/** CV Generation stage, one job advert at a time. Returns a summary, or null if stopped. */
-async function runCvStage(ctx: WorkflowContext, jobs: JobAdvert[], report: ReportBuilder): Promise<string | null> {
+/** CV Generation + Application stages, one job advert at a time. Returns a summary, or null if stopped. */
+async function runJobs(ctx: WorkflowContext, jobs: JobAdvert[], report: ReportBuilder): Promise<string | null> {
   await purgeExpiredCvs(ctx.db, ctx.userId).catch(() => undefined);
-  let cvs = 0;
-  let failed = 0;
+  const count = { noCv: 0, submitted: 0, unsuccessful: 0, help: 0 };
   for (const [i, job] of jobs.entries()) {
     if (!(await ctx.checkpoint())) return null;
+    const isLast = i === jobs.length - 1;
     await ctx.log.add('system', `Job ${i + 1}/${jobs.length}: ${job.company}${job.title ? ` — ${job.title}` : ''}`, job.url);
-    const cv = await generateCv(ctx, job);
+    const cv = await generateCv(ctx, job, { isLast });
     if (ctx.signal.aborted) return null;
     if (!cv) {
-      failed++;
+      count.noCv++;
       report.result(job.url, 'unsuccessful', 'No CV: the customised CV could not be generated');
       await ctx.log.add('error', `Application skipped: no CV — ${job.company}`, job.url);
       continue;
     }
-    cvs++;
-    report.result(job.url, 'not-processed', `CV ready (${cv.fileName}); the Application stage is not available yet`);
-    await ctx.log.add('apply', `Application not started: the Application stage is not available yet — ${job.company}`, `${job.url}\nCV: ${cv.fileName}`);
+    const applied = await applyToJob(ctx, job, cv, { isLast });
+    if (!applied || ctx.signal.aborted) return null;
+    report.result(job.url, applied.status, applied.reason);
+    if (applied.status === 'submitted') count.submitted++;
+    else if (applied.status === 'unsuccessful') count.unsuccessful++;
+    else count.help++;
   }
-  return `${jobs.length} job adverts: ${cvs} CVs generated${failed ? `, ${failed} without a CV` : ''}`;
+  return [
+    `${jobs.length} job adverts: ${count.submitted} applications submitted`,
+    count.unsuccessful ? `${count.unsuccessful} unsuccessful` : '',
+    count.help ? `${count.help} need your action` : '',
+    count.noCv ? `${count.noCv} without a CV` : '',
+  ]
+    .filter(Boolean)
+    .join(', ');
 }
 
 /**
@@ -182,7 +193,7 @@ export async function runWorkflow(ctx: WorkflowContext, criteria: SearchCriteria
     if (!jobs.length) return 'No job adverts found';
     const chosen = criteria.chooseJobs ? await chooseJobs(ctx, jobs, report) : jobs;
     if (!chosen) return null;
-    return chosen.length ? await runCvStage(ctx, chosen, report) : 'No job adverts chosen';
+    return chosen.length ? await runJobs(ctx, chosen, report) : 'No job adverts chosen';
   } catch (err) {
     if (!ctx.signal.aborted) await ctx.log.add('error', 'Workflow error', errText(err));
     return null;

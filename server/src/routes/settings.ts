@@ -19,7 +19,7 @@ const body = (req: FastifyRequest): Body => (req.body && typeof req.body === 'ob
 const text = (v: unknown): string => (typeof v === 'string' ? v : '');
 
 /** Workflow step sections saved as-is from the browser (after normalisation). */
-const SIMPLE = { 'entry-data': 'entry_data', 'candidate-data': 'candidate_data', 'form-fields': 'form_fields', 'pdf-cv': 'pdf_cv', filter: 'filter', 'job-source': 'job_source' } as const;
+const SIMPLE = { 'entry-data': 'entry_data', 'candidate-data': 'candidate_data', 'form-fields': 'form_fields', 'pdf-cv': 'pdf_cv', filter: 'filter', 'job-source': 'job_source', apply: 'apply' } as const;
 
 async function createAccountInfo(s: UserStore): Promise<CreateAccountSettings> {
   const v = await s.get('create_account');
@@ -75,7 +75,7 @@ export const settingsRoutes: FastifyPluginAsync = async (app) => {
   // ---------- Workflow ----------
   app.get('/workflow', async (req) => {
     const s = store(req);
-    const [entryData, candidateData, formFields, pdfCv, filter, jobSource, texts, aiOptions, createAccount, dashboard] = await Promise.all([
+    const [entryData, candidateData, formFields, pdfCv, filter, jobSource, texts, aiOptions, createAccount, apply, dashboard] = await Promise.all([
       s.get('entry_data'),
       s.get('candidate_data'),
       s.get('form_fields'),
@@ -85,9 +85,10 @@ export const settingsRoutes: FastifyPluginAsync = async (app) => {
       s.get('text_settings'),
       s.get('ai_options'),
       createAccountInfo(s),
+      s.get('apply'),
       s.get('dashboard'),
     ]);
-    return { entryData, candidateData, formFields, pdfCv, filter, jobSource: jobSource.source, texts, aiOptions, createAccount, searchProcess: dashboard.searchProcess ?? 'ai' };
+    return { entryData, candidateData, formFields, pdfCv, filter, jobSource: jobSource.source, texts, aiOptions, createAccount, apply, searchProcess: dashboard.searchProcess ?? 'ai' };
   });
 
   for (const [path, section] of Object.entries(SIMPLE)) {
@@ -128,7 +129,7 @@ export const settingsRoutes: FastifyPluginAsync = async (app) => {
     const b = body(req);
     const password = text(b.password);
     if (password) await s.putSecret('site_password', password);
-    const saved = await s.put('create_account', { enabled: b.enabled, codeWaitSec: b.codeWaitSec });
+    const saved = await s.put('create_account', { enabled: b.enabled, email: b.email, generatePassword: b.generatePassword, codeWaitSec: b.codeWaitSec });
     const d = describeSettingsChange('create_account', saved, password ? 'new password stored' : 'password unchanged');
     await s.log(d.message, d.details);
     return createAccountInfo(s);

@@ -2,7 +2,9 @@
 // Ported from Job Spammer core/account/personalInfoStore.ts, accountStore.ts, core/cv/cvLibrary.ts (list/read)
 // and core/reports/reportStore.ts (list). Files live in the private 'cvs' / 'reports' buckets.
 import type { FastifyPluginAsync, FastifyRequest } from 'fastify';
-import { userStore } from '../lib/store.js';
+import { HttpError, userStore } from '../lib/store.js';
+import { decryptSecret } from '@gatecrasher/scripts/shared';
+import { config } from '../config.js';
 import { toCvFile, toReport, toSiteAccount, type AccountRow, type CvRow, type ReportRow } from '../lib/rows.js';
 
 /** Signed file links stay valid this long. */
@@ -58,9 +60,26 @@ export const accountRoutes: FastifyPluginAsync = async (app) => {
   app.get('/storage/accounts', async (req) => {
     const { data, error } = await db()
       .from('website_accounts')
-      .select('website_domain, login_url, login_email, last_status, created_at, last_used_at')
+      .select('website_domain, login_url, login_email, last_status, created_at, last_used_at, password_ciphertext')
       .eq('user_id', uid(req));
     if (error) throw error;
     return (data as AccountRow[]).map(toSiteAccount).sort((a, b) => b.lastUsedAt - a.lastUsedAt);
+  });
+
+  /** The saved password of one website account (shown when the user clicks "Show"). */
+  app.post('/storage/accounts/password', async (req) => {
+    const b = (req.body ?? {}) as { domain?: unknown; email?: unknown };
+    const { data, error } = await db()
+      .from('website_accounts')
+      .select('password_ciphertext')
+      .eq('user_id', uid(req))
+      .eq('website_domain', String(b.domain ?? ''))
+      .eq('login_email', String(b.email ?? ''))
+      .maybeSingle();
+    if (error) throw error;
+    const cipher = (data as { password_ciphertext?: string | null } | null)?.password_ciphertext;
+    if (!cipher) throw new HttpError(404, 'No password saved for this account');
+    if (!config.encryptionKey) throw new HttpError(503, 'ENCRYPTION_KEY is not set on the server');
+    return { password: decryptSecret(cipher, config.encryptionKey) };
   });
 };

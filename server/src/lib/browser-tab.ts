@@ -21,6 +21,8 @@ export interface TabState {
   loading: boolean;
   /** Message while the user must act (captcha, login...), null otherwise. */
   action: string | null;
+  /** The banner also offers "Skip this application". */
+  skippable: boolean;
 }
 
 export type TabEvent = { type: 'state'; state: TabState } | { type: 'frame'; data: string };
@@ -41,6 +43,7 @@ interface Tab {
   viewers: Set<Viewer>;
   state: TabState;
   confirmed: boolean;
+  skipped: boolean;
   /** Workflow runs using the tab (never closed for idleness while > 0). */
   holds: number;
   lastUsed: number;
@@ -63,8 +66,9 @@ const tabOf = (userId: string): Tab => {
         page: null,
         cdp: null,
         viewers: new Set(),
-        state: { url: '', loading: false, action: null },
+        state: { url: '', loading: false, action: null, skippable: false },
         confirmed: false,
+        skipped: false,
         holds: 0,
         lastUsed: Date.now(),
         storage: undefined,
@@ -255,23 +259,42 @@ export const browserTab = {
   },
 
   /**
-   * Shows the "Action required" banner and waits until the user clicks "Done", `isDone()` is true (checked every
-   * 2 s) or the run is stopped. Returns false if stopped.
+   * Shows the "Action required" banner and waits until the user clicks "Done" (→ 'done') or "Skip this application"
+   * (→ 'skip', only when `skippable`), `isDone()` is true (checked every 2 s, → 'done'), `timeoutMs` passes
+   * (→ 'timeout') or the run is stopped (→ 'stopped').
    */
-  async waitForUser(userId: string, message: string, isDone: () => Promise<boolean>, signal: AbortSignal): Promise<boolean> {
+  async waitForUser(
+    userId: string,
+    message: string,
+    isDone: () => Promise<boolean>,
+    signal: AbortSignal,
+    opts: { timeoutMs?: number; skippable?: boolean } = {},
+  ): Promise<'done' | 'skip' | 'timeout' | 'stopped'> {
     const t = tabOf(userId);
     t.confirmed = false;
-    setState(t, { action: message });
+    t.skipped = false;
+    const end = opts.timeoutMs ? Date.now() + opts.timeoutMs : Infinity;
+    setState(t, { action: message, skippable: !!opts.skippable });
     try {
       while (!signal.aborted) {
         await sleep(POLL_MS, signal);
-        if (t.confirmed) return true;
-        if (!signal.aborted && (await isDone().catch(() => false))) return true;
+        if (t.confirmed) return 'done';
+        if (t.skipped) return 'skip';
+        if (!signal.aborted && (await isDone().catch(() => false))) return 'done';
+        if (Date.now() >= end) return 'timeout';
       }
-      return false;
+      return 'stopped';
     } finally {
-      if (t.state.action === message) setState(t, { action: null });
+      if (t.state.action === message) setState(t, { action: null, skippable: false });
     }
+  },
+
+  /** The user clicked "Skip this application" in the banner. False if nothing skippable was waiting. */
+  skip(userId: string): boolean {
+    const t = tabs.get(userId);
+    if (!t?.state.action || !t.state.skippable) return false;
+    t.skipped = true;
+    return true;
   },
 
   /** The user clicked "Done" in the banner. False if nothing was waiting. */

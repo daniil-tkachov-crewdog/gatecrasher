@@ -35,7 +35,15 @@ export type SearchProcess = 'scripted' | 'ai' | 'database'
 export type EntryField = Exclude<keyof SearchCriteria, 'companyCount' | 'searchProcess' | 'jobTitles'>
 
 /** Editable text settings of workflow steps. */
-export type WorkflowTextSetting = 'searchQuery' | 'jobSourcesPrompt' | 'agencySourcesPrompt' | 'jobLinksPrompt' | 'verifyJobsPrompt' | 'customiseCvPrompt' | 'applyFormPrompt'
+export type WorkflowTextSetting =
+  | 'searchQuery'
+  | 'jobSourcesPrompt'
+  | 'agencySourcesPrompt'
+  | 'jobLinksPrompt'
+  | 'verifyJobsPrompt'
+  | 'customiseCvPrompt'
+  | 'applyFormPrompt'
+  | 'coverLetterPrompt'
 
 /** Settings for the "Get the entry data" step: true = the field is used in the search. */
 export type EntryDataSettings = Record<EntryField, boolean>
@@ -305,7 +313,11 @@ export interface EmailConnectorInfo {
 /** "Create an account" step settings sent to the UI. The password never leaves the server. */
 export interface CreateAccountSettings {
   enabled: boolean
+  /** Email used for every new account ('' = the Email Connector address). */
+  email: string
   hasPassword: boolean
+  /** True = the app makes a unique password for each new account (saved in Account → Storage → Accounts). */
+  generatePassword: boolean
   /** How long to wait for the verification email, in seconds. */
   codeWaitSec: number
 }
@@ -313,8 +325,19 @@ export interface CreateAccountSettings {
 /** "Create an account" settings sent by the UI. `password` empty = keep the saved one. */
 export interface CreateAccountInput {
   enabled: boolean
+  email: string
   password: string
+  generatePassword: boolean
   codeWaitSec: number
+}
+
+/** Settings of the "Apply" step: applying by email when the job advert asks for it. */
+export interface ApplySettings {
+  /** Send the CV + an AI cover letter from the Email Connector mailbox when the advert says to apply by email. */
+  emailApply: boolean
+  /** SMTP server ('' = worked out from the Email Connector provider). */
+  smtpHost: string
+  smtpPort: number
 }
 
 /** What the app last did with an account on a website. */
@@ -332,6 +355,8 @@ export interface SiteAccount {
   createdAt: number
   /** Epoch ms of the last account step. */
   lastUsedAt: number
+  /** A password is saved for this account (shown on request). */
+  hasPassword: boolean
 }
 
 /** One website in the Database tab, with the links scraped from its career page. */

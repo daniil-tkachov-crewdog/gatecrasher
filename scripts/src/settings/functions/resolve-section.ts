@@ -59,7 +59,14 @@ const RESOLVERS: { [K in SettingsSection]: (s: Obj) => SettingsSections[K] } = {
   ai_options: (s) => Object.fromEntries(TEXT_SETTING_KEYS.map((k) => [k, aiModel(s[k])])) as SettingsSections['ai_options'],
   create_account: (s) => ({
     enabled: bool(s.enabled, DEFAULTS.create_account.enabled),
+    email: str(s.email, '').trim().slice(0, 254),
+    generatePassword: bool(s.generatePassword, DEFAULTS.create_account.generatePassword),
     codeWaitSec: int(s.codeWaitSec, DEFAULTS.create_account.codeWaitSec, CODE_WAIT_MIN, CODE_WAIT_MAX),
+  }),
+  apply: (s) => ({
+    emailApply: bool(s.emailApply, DEFAULTS.apply.emailApply),
+    smtpHost: str(s.smtpHost, '').trim().slice(0, 253),
+    smtpPort: int(s.smtpPort, DEFAULTS.apply.smtpPort, 1, 65535),
   }),
   ai_connector: (s) => {
     const d = DEFAULTS.ai_connector;

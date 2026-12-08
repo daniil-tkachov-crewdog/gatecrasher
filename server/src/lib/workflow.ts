@@ -4,10 +4,12 @@
 // The browser is the user's Browser tab (lib/browser-tab.ts): watched live, kept between runs.
 // Ported from Job Spammer core/workflow/workflowController.ts. State is in memory (a server restart ends runs).
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { askAi } from '@gatecrasher/scripts/shared';
+import { askAi, decryptSecret, encryptSecret } from '@gatecrasher/scripts/shared';
 import type { DbEntry, LogType, ReportOutcome, SearchCriteria, TaskOutcome, WorkflowStatus } from '@gatecrasher/scripts/contracts';
 import { createReport, describeCriteria, runWorkflow, type JobAdvert, type ReportBuilder, type StepLog, type WorkflowContext, type WorkflowSettingsData } from '@gatecrasher/scripts/pipeline';
 import { browserTab } from './browser-tab.js';
+import { loadApplicationSetup } from './account-context.js';
+import { config } from '../config.js';
 import { logger, type LogTask } from './logger.js';
 import { userStore } from './store.js';
 import { toDbEntry, type SourceRow } from './rows.js';
@@ -62,7 +64,7 @@ function setStatus(r: UserRun, next: WorkflowStatus): void {
 
 async function loadSettings(db: SupabaseClient, userId: string): Promise<WorkflowSettingsData> {
   const s = userStore(db, userId);
-  const [jobSource, entryData, candidateData, pdfCv, filter, texts, aiOptions, cvProfile] = await Promise.all([
+  const [jobSource, entryData, candidateData, pdfCv, filter, texts, aiOptions, cvProfile, application] = await Promise.all([
     s.get('job_source'),
     s.get('entry_data'),
     s.get('candidate_data'),
@@ -71,8 +73,9 @@ async function loadSettings(db: SupabaseClient, userId: string): Promise<Workflo
     s.get('text_settings'),
     s.get('ai_options'),
     s.get('cv_profile'),
+    loadApplicationSetup(db, userId),
   ]);
-  return { source: jobSource.source, entryData, candidateData, pdfCv, filter, texts, aiOptions, cvProfile };
+  return { source: jobSource.source, entryData, candidateData, pdfCv, filter, texts, aiOptions, cvProfile, application };
 }
 
 /** Saves the report: JSON file in the 'reports' bucket + a row in public.reports. Never throws. */
@@ -179,11 +182,20 @@ async function run(db: SupabaseClient, userId: string, r: UserRun, criteria: Sea
       ai: (prompt, opts = {}) => askAi(creds, prompt, { ...opts, signal }),
       settings,
       page: () => browserTab.page(userId),
-      waitForUser: async (message, isDone) => {
-        await log.add('action-required', message, 'Waiting for you in the Browser tab');
-        const ok = await browserTab.waitForUser(userId, message, isDone, signal);
-        if (ok) await log.add('system', 'User action done — continuing');
-        return ok;
+      waitForUser: async (message, isDone, opts = {}) => {
+        if (!opts.skippable) await log.add('action-required', message, 'Waiting for you in the Browser tab');
+        const answer = await browserTab.waitForUser(userId, message, isDone, signal, opts);
+        if (answer === 'done') await log.add('system', 'User action done — continuing');
+        return answer;
+      },
+      stopWorkflow: async (reason) => {
+        await log.add('system', `Stopping the workflow: ${reason}`);
+        // Not awaited here: Stop waits for nothing from this run, and this run unwinds once its signal is aborted.
+        void workflow.stop(db, userId);
+      },
+      secrets: {
+        encrypt: (plain) => encryptSecret(plain, config.encryptionKey),
+        decrypt: (cipher) => decryptSecret(cipher, config.encryptionKey),
       },
       databaseEntries: async (): Promise<DbEntry[]> => {
         const { data, error } = await db

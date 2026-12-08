@@ -56,6 +56,7 @@ export interface AccountRow {
   last_status: SiteAccountStatus | null;
   created_at: string;
   last_used_at: string | null;
+  password_ciphertext?: string | null;
 }
 
 export const toSiteAccount = (r: AccountRow): SiteAccount => ({
@@ -65,6 +66,7 @@ export const toSiteAccount = (r: AccountRow): SiteAccount => ({
   status: r.last_status ?? 'created',
   createdAt: ms(r.created_at),
   lastUsedAt: ms(r.last_used_at ?? r.created_at),
+  hasPassword: !!r.password_ciphertext,
 });
 
 export interface SourceRow {

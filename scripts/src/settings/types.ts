@@ -2,6 +2,7 @@
 import type {
   AiConnectionStatus,
   AiModelSettings,
+  ApplySettings,
   CandidateDataSettings,
   CVProfile,
   EmailConnectionStatus,
@@ -20,6 +21,9 @@ import type {
 /** Stored "Create an account" settings (the password lives in user_secrets). */
 export interface CreateAccountStored {
   enabled: boolean;
+  /** '' = the Email Connector address. */
+  email: string;
+  generatePassword: boolean;
   codeWaitSec: number;
 }
 
@@ -57,6 +61,7 @@ export interface SettingsSections {
   text_settings: Record<WorkflowTextSetting, string>;
   ai_options: Record<WorkflowTextSetting, AiModelSettings>;
   create_account: CreateAccountStored;
+  apply: ApplySettings;
   ai_connector: AiConnectorStored;
   email_connector: EmailConnectorStored;
   dashboard: Partial<SearchCriteria>;
