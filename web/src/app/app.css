@@ -43,6 +43,13 @@
 .legal strong { color: var(--text); font-weight: 600; }
 .legal a { color: var(--text); text-decoration: underline; text-underline-offset: 3px; }
 
+/* Contact */
+.contact { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); gap: 48px; padding: 56px 0 0; align-items: start; }
+.contact__intro h1 { font-size: 44px; font-weight: 600; letter-spacing: -.03em; line-height: 1.1; }
+.contact__intro p { color: var(--muted); font-size: 17px; margin: 16px 0 0; }
+.contact__form { padding: 28px; }
+.contact__row { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+
 /* Sign in */
 .auth-wrap { min-height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 48px 24px; }
 .auth-wrap > .brand { margin-bottom: 32px; }
@@ -68,5 +75,9 @@
   .landing-hero h1 { font-size: 38px; }
   .landing-hero p { font-size: 17px; }
   .legal { padding-top: 32px; }
+  .contact { grid-template-columns: 1fr; gap: 24px; padding-top: 32px; }
+  .contact__intro h1 { font-size: 32px; }
+  .contact__form { padding: 20px; }
+  .contact__row { grid-template-columns: 1fr; }
   .legal h1 { font-size: 32px; }
 }
