@@ -21,7 +21,8 @@ import { WorkflowSettings } from '../features/settings/components/WorkflowSettin
 import { AiConnectorsSettings } from '../features/settings/components/AiConnectorsSettings';
 import { EmailConnectorSettings } from '../features/settings/components/EmailConnectorSettings';
 import { AdminLayout } from '../features/admin/AdminLayout';
-import { AdminDashboardPage, AdminSettingsPage, AdminUsersPage, AdminWorkflowPage } from '../features/admin/AdminPages';
+import { AdminDashboardPage, AdminSettingsPage, AdminUsersPage } from '../features/admin/AdminPages';
+import { AdminWorkflowPage } from '../features/admin/AdminWorkflow';
 
 export const router = createBrowserRouter([
   { path: '/', element: <LandingPage /> },

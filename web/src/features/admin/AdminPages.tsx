@@ -31,15 +31,6 @@ export function AdminDashboardPage() {
   );
 }
 
-export function AdminWorkflowPage() {
-  return (
-    <div className="gc-stack">
-      <PageHeader title="Workflow" description="Workflow controls for all users." />
-      <Card><EmptyState>Nothing here yet.</EmptyState></Card>
-    </div>
-  );
-}
-
 export function AdminUsersPage() {
   const { users, error } = useUsers();
   return (
