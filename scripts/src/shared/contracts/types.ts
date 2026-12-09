@@ -54,6 +54,8 @@ export interface WebSearchStepSettings {
   companiesPrompt: string
   /** Lets the AI use web search for this call. */
   webSearch: boolean
+  /** Website scan: a link is removed when its path contains any of these words. */
+  removalWords: string[]
 }
 
 /** CV tab fields that can be used in CV generation ("Get candidate's data" step). */

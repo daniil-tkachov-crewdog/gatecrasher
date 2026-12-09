@@ -1,7 +1,8 @@
 // One workflow run for one Dashboard job title. Ported from Job Spammer core/workflow/workflowController.ts (run part;
 // the start / pause / stop queue lives in the server). Step 1 "Get the entry data", then the Job Search stage
 // branches by the Dashboard "Job Search Process":
-// - AI-based: 2 "Identify job sources", 3 "Run web search query" (careers pages + AI), 5 "Save the job advert pages".
+// - AI-based (Web search): 2 "Identify job sources" (AI: name + domain), 3 "Scan the company websites" (script: crawl
+//   every link, keyword filter), 5 "Save the job advert pages".
 // - Scripted: 2 "Identify job sources (AI)", 3 "Filter out potential job adverts", 4 "Verify them (AI)", 5 "Save".
 // - Database Search: the Database tab's stored links, filtered by script and checked live (no AI).
 // Where to look = Recruitment agencies: step 2 is "Identify recruitment agencies"; the rest is the same.
@@ -12,9 +13,9 @@ import { describeValues } from '../shared/template';
 import { generateCv } from '../cv/functions/generate-cv';
 import { applyToJob } from '../application/functions/apply-to-job';
 import { purgeExpiredCvs } from '../cv/functions/purge-cvs';
-import { getEntryData, type EntryValues } from '../job-search/functions/entry-data';
+import { getEntryData, type EntryLists, type EntryValues } from '../job-search/functions/entry-data';
 import { identifyJobSources } from '../job-search/functions/identify-job-sources';
-import { runWebSearch } from '../job-search/functions/web-search';
+import { crawlCompanySites } from '../job-search/functions/site-crawl';
 import { filterJobAdverts } from '../job-search/functions/scripted-filter';
 import { verifyJobAdverts } from '../job-search/functions/scripted-verify';
 import { runDatabaseSearch } from '../job-search/functions/database-search';
@@ -42,11 +43,11 @@ export function describeCriteria(c: SearchCriteria, source: WorkflowContext['set
 }
 
 /** Step 2 of the AI-based and Scripted branches. */
-async function identify(ctx: WorkflowContext, values: EntryValues, report: ReportBuilder, suffix: string): Promise<SourceCompany[] | null> {
+async function identify(ctx: WorkflowContext, values: EntryValues, report: ReportBuilder, suffix: string, domainOnly = false): Promise<SourceCompany[] | null> {
   const stepName = ctx.settings.source === 'agencies' ? 'Identify recruitment agencies' : 'Identify job sources';
   if (!(await ctx.checkpoint())) return null;
   const step2 = await ctx.log.task('system', `Step 2: ${stepName}${suffix}`);
-  const companies = await identifyJobSources(ctx, values);
+  const companies = await identifyJobSources(ctx, values, { domainOnly });
   if (ctx.signal.aborted) return null;
   if (!companies) {
     await step2.end('failed');
@@ -69,26 +70,26 @@ async function save(ctx: WorkflowContext, jobs: JobAdvert[]): Promise<void> {
   }
 }
 
-async function runAiSearch(ctx: WorkflowContext, values: EntryValues, report: ReportBuilder): Promise<JobAdvert[] | null> {
+async function runAiSearch(ctx: WorkflowContext, values: EntryValues, lists: EntryLists, report: ReportBuilder): Promise<JobAdvert[] | null> {
   const w = jobSourceWords(ctx.settings.source);
-  const companies = await identify(ctx, values, report, '');
+  const companies = await identify(ctx, values, report, '', true);
   if (!companies) return null;
 
   if (!(await ctx.checkpoint())) return null;
-  const step3 = await ctx.log.task('system', 'Step 3: Run web search query', `${companies.length} ${ctx.settings.source === 'agencies' ? 'agency jobs' : 'careers'} pages`);
-  const results = await runWebSearch(ctx, companies, values);
+  const step3 = await ctx.log.task('system', 'Step 3: Scan the company websites', `${companies.length} ${w.many} — every link on each website, keyword filter`);
+  const results = await crawlCompanySites(ctx, companies, lists, ctx.settings.linkRemovalWords);
   if (ctx.signal.aborted) return null;
   await step3.end();
-  const total = results.reduce((n, r) => n + r.links.length, 0);
+  const total = results.reduce((n, r) => n + r.jobs.length, 0);
   await ctx.log.add(
     'data',
-    `Web search done: ${total} job adverts from ${results.length}/${companies.length} ${w.many}`,
-    results.filter((r) => r.links.length).map((r) => `${r.company.name} (${r.links.length}):\n${r.links.join('\n')}`).join('\n\n') || 'No job adverts found',
+    `Web search done: ${total} job pages from ${results.length}/${companies.length} ${w.many}`,
+    results.map((r) => `${r.company.name} (${r.jobs.length}):\n${r.jobs.map((j) => j.url).join('\n')}`).join('\n\n') || 'No job pages found',
   );
 
   if (!(await ctx.checkpoint())) return null;
   const seen = new Set<string>();
-  const jobs: JobAdvert[] = results.flatMap((r) => r.links.filter((url) => !seen.has(url) && seen.add(url)).map((url) => ({ url, company: r.company.name, title: '', location: '' })));
+  const jobs: JobAdvert[] = results.flatMap((r) => r.jobs.filter((j) => !seen.has(j.url) && seen.add(j.url)));
   await save(ctx, jobs);
   return jobs;
 }
@@ -184,7 +185,7 @@ export async function runWorkflow(ctx: WorkflowContext, criteria: SearchCriteria
     const sourceLabel = JOB_SOURCE_OPTIONS.find((o) => o.value === ctx.settings.source)?.label;
     await ctx.log.add('system', `Job Search Process: ${searchProcessLabel(process)} · Where to look: ${sourceLabel}`);
     const jobs =
-      process === 'database' ? await runDatabaseSearch(ctx, lists) : process === 'scripted' ? await runScriptedSearch(ctx, values, report) : await runAiSearch(ctx, values, report);
+      process === 'database' ? await runDatabaseSearch(ctx, lists) : process === 'scripted' ? await runScriptedSearch(ctx, values, report) : await runAiSearch(ctx, values, lists, report);
     if (!jobs) return null;
     report.jobs(jobs);
     if (process === 'database' && jobs.length) {

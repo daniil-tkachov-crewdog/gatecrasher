@@ -13,7 +13,7 @@ Rules:
 Return only JSON, no other text, no citations:
 {"companies": [{"name": "Company", "domain": "company.com", "careersUrl": "https://company.com/careers"}]}`
 
-/** Admin → Workflow → Web search: finds the companies and their websites. Same JSON shape as the job sources prompt. */
+/** Admin → Workflow → Web search: finds the companies and their websites. Answer forced to {"companies": [{name, domain}]}. */
 export const WEB_SEARCH_COMPANIES_PROMPT_TEMPLATE = `Find {COMPANY_COUNT} real companies, each with its own website, that are most likely to hire a candidate for this job:
 - Job title: {JOB_TITLE}
 - Location: {LOCATION}
@@ -21,16 +21,21 @@ export const WEB_SEARCH_COMPANIES_PROMPT_TEMPLATE = `Find {COMPANY_COUNT} real c
 - Job type: {JOB_TYPE}
 - Business sector: {SECTOR}
 Prefer companies that are actively hiring for this role in this location now.
-For each company give its main website domain and the direct URL of its careers/jobs page.
+For each company give its name and its main website domain.
 Rules:
 - Exactly {COMPANY_COUNT} companies, no duplicates.
-- Only direct employers. No recruitment or staffing agencies, no "Confidential" or unnamed companies.
-- "domain" is the company's own real website domain (plain ASCII, e.g. company.com).
-- "careersUrl" must be on the company's own domain only (e.g. company.com/careers or careers.company.com).
-  Never use any other website or search result URLs.
-  If you cannot find the company's own careers page, use "".
+- Only direct employers. No recruitment or staffing agencies, no job boards, no "Confidential" or unnamed companies.
+- "domain" is the company's own real website domain only (plain ASCII, no https://, no path, e.g. company.com).
 Return only JSON, no other text, no citations:
-{"companies": [{"name": "Company", "domain": "company.com", "careersUrl": "https://company.com/careers"}]}`
+{"companies": [{"name": "Company", "domain": "company.com"}]}`
+
+/** Website scan: links whose path contains any of these words are removed (legal, log-in, account pages). */
+export const DEFAULT_LINK_REMOVAL_WORDS: string[] = [
+  'terms', 'privacy', 'cookie', 'legal', 'gdpr', 'ccpa', 'disclaimer', 'imprint', 'impressum', 'accessibility',
+  'modern-slavery', 'copyright', 'trademark', 'data-protection', 'acceptable-use', 'code-of-conduct', 'whistleblow', 'policy', 'policies',
+  'login', 'log-in', 'signin', 'sign-in', 'logout', 'register', 'signup', 'sign-up', 'account', 'cart', 'checkout', 'basket',
+  'wp-admin', 'wp-json', 'feed', 'cdn-cgi',
+]
 
 /** Placeholders the web search companies prompt can use, and where each value comes from. */
 export const WEB_SEARCH_PROMPT_PLACEHOLDERS: { key: string; from: string }[] = [

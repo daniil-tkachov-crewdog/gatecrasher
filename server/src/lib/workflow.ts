@@ -83,7 +83,7 @@ async function loadSettings(db: SupabaseClient, userId: string): Promise<Workflo
   // Admin → Workflow → Web search: its companies prompt and web search tick box are used in every run.
   const texts = { ...userTexts, jobSourcesPrompt: webSearch.companiesPrompt };
   const aiOptions = { ...userAiOptions, jobSourcesPrompt: { ...userAiOptions.jobSourcesPrompt, webSearch: webSearch.webSearch } };
-  return { source: jobSource.source, entryData, candidateData, pdfCv, filter, texts, aiOptions, cvProfile, application };
+  return { source: jobSource.source, entryData, linkRemovalWords: webSearch.removalWords, candidateData, pdfCv, filter, texts, aiOptions, cvProfile, application };
 }
 
 /** Saves the report: JSON file in the 'reports' bucket + a row in public.reports. Never throws. */

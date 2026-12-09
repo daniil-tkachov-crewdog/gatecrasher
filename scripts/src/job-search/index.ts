@@ -9,6 +9,7 @@ export { saveJobs } from './functions/save-jobs';
 export { getEntryData, hasGivenCompanies, type EntryValues, type EntryLists } from './functions/entry-data';
 export { identifyJobSources, parseCompanies, dropBanned, cleanDomain, cleanCareersUrl } from './functions/identify-job-sources';
 export { runWebSearch, parseUrls, careersUrlOf, type SearchResult } from './functions/web-search';
+export { crawlCompanySites, type CrawlResult } from './functions/site-crawl';
 export { filterJobAdverts, cleanUrl, type FilterResult, type Candidate } from './functions/scripted-filter';
 export { verifyJobAdverts, parseJobs, type VerifyResult, type VerifiedJob } from './functions/scripted-verify';
 export { runDatabaseSearch, judgePage } from './functions/database-search';

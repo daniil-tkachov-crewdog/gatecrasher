@@ -24,7 +24,7 @@ const BOTTOM = 290;
 
 const NODES: NodeDef[] = [
   { id: 'entry', num: '1', name: 'Get the entry data', x: 40, y: MID, about: 'Takes the search criteria from the Dashboard fields.' },
-  { id: 'webSearch', num: '2.1.1', name: 'Web search', x: 300, y: TOP, about: 'Searches the web with AI for job adverts.' },
+  { id: 'webSearch', num: '2.1.1', name: 'Web search', x: 300, y: TOP, about: 'AI finds the companies; a script scans their websites for job pages.' },
   { id: 'webVerify', num: '2.1.2', name: 'Job verification', x: 540, y: TOP, about: 'Opens each job advert in the Browser tab and keeps it only if the page loads with no errors.' },
   { id: 'dbSearch', num: '2.2.1', name: 'Database search', x: 300, y: BOTTOM, about: 'Uses the stored job links of every non-frozen Database entry.' },
   { id: 'dbFilter', num: '2.2.2', name: 'Filter out unsuitable jobs', x: 540, y: BOTTOM, about: 'Script only, no AI: keeps a page only if it matches the job title, location, seniority and job type.' },
@@ -59,9 +59,10 @@ const DESCRIPTIONS: Partial<Record<NodeId, string[]>> = {
     'What it is used for: the values fill the {JOB_TITLE}, {LOCATION}, {COMPANIES}, {JOB_TYPE}, {SENIORITY}, {SECTOR} and {COMPANY_COUNT} placeholders in the AI prompts and the web search query (Web search branch), and become plain lists the Database search branch uses to filter out unsuitable jobs by job title, location, job type, seniority and sector.',
   ],
   webSearch: [
-    'The first step of the Web search branch. It finds the companies most likely to hire the candidate, then looks for their job adverts on their own websites.',
-    'Find the companies: one AI call per run. The prompt (Settings) is filled with the entry data — job title of this run, location, seniority level, job type, business sector and the number of companies to find — and asks the AI for that many companies with their website and careers page. With the Web search tick box on, the AI may search the web for this call. If the user named companies in the Dashboard "Company name" field, the AI finds those companies\' websites instead.',
-    'Find the job adverts: for each company, its careers page is opened in the run\'s Browser tab, every link is collected (following "Next" / "Load more"), and the AI picks the links that are single job adverts matching the search.',
+    'The first step of the Web search branch. It finds the companies most likely to hire the candidate, then scans their websites for job pages.',
+    'Find the companies: one AI call per run. The prompt (Settings) is filled with the entry data — job title of this run, location, seniority level, job type, business sector and the number of companies to find. The answer is forced to a fixed JSON format: each company\'s name and domain, nothing else. With the Web search tick box on, the AI may search the web for this call. If the user named companies in the Dashboard "Company name" field, the AI finds those companies\' domains instead.',
+    'Scan the websites (script, no AI, no limits): one company after another, one page after another. It starts from the home page, common careers pages (/careers, /jobs, careers. and jobs. subdomains) and the sitemaps, then reads every page — plain download, or the Browser tab for pages built by JavaScript (also clicking "Next" / "Load more") — and collects every link on the domain and its subdomains until no new link is left. Job-looking links are read first. Duplicates, files and links containing a removal word (Settings: terms, privacy, cookie…) are removed.',
+    'Keyword filter: a page is kept only if it contains the job title and at least one more entry data keyword (location, seniority, job type, business sector). A company with no matching page is skipped.',
     'What it passes on: the job advert links, to 2.1.2 Job verification.',
   ],
 };

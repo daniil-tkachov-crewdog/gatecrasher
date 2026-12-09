@@ -51,6 +51,8 @@ export interface AiAskOptions {
 export interface WorkflowSettingsData {
   source: JobSource;
   entryData: EntryDataSettings;
+  /** Admin → Workflow → Web search: website scan link removal words. */
+  linkRemovalWords: string[];
   candidateData: CandidateDataSettings;
   pdfCv: PdfCvSettings;
   filter: FilterStepSettings;

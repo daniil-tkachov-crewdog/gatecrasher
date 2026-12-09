@@ -62,19 +62,24 @@ export function WebSearchSettings() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const [words, setWords] = useState('');
+
   useEffect(() => {
-    adminApi.stepSettings<WebSearchStepSettings>('webSearch').then((v) => { setValue(v); setSaved(v); }, (e) => setError(errText(e)));
+    adminApi.stepSettings<WebSearchStepSettings>('webSearch').then((v) => { setValue(v); setSaved(v); setWords(v.removalWords.join('\n')); }, (e) => setError(errText(e)));
   }, []);
 
   if (!value) return error ? <p className="gc-alert gc-alert--danger">{error}</p> : <EmptyState>Loading…</EmptyState>;
-  const dirty = JSON.stringify(value) !== JSON.stringify(saved);
+  const parsedWords = [...new Set(words.split(/[\n,]/).map((w) => w.trim().toLowerCase()).filter(Boolean))];
+  const next = { ...value, removalWords: parsedWords };
+  const dirty = JSON.stringify(next) !== JSON.stringify(saved);
   const save = async () => {
     setBusy(true);
     setError(null);
     try {
-      const v = await adminApi.saveStepSettings('webSearch', value);
+      const v = await adminApi.saveStepSettings('webSearch', next);
       setValue(v);
       setSaved(v);
+      setWords(v.removalWords.join('\n'));
     } catch (e) {
       setError(errText(e));
     } finally {
@@ -109,10 +114,21 @@ export function WebSearchSettings() {
           </label>
         </li>
       </ul>
+      <div className="gc-stack" style={{ gap: 8 }}>
+        <strong>Website scan: link removal words</strong>
+        <p className="gc-muted" style={{ margin: 0 }}>A link is removed when its address contains any of these words. One per line.</p>
+        <textarea
+          className="admin-code__text admin-prompt"
+          value={words}
+          onChange={(e) => setWords(e.target.value)}
+          spellCheck={false}
+          rows={12}
+        />
+      </div>
       {error && <p className="gc-alert gc-alert--danger">{error}</p>}
       <div className="gc-row">
         <Button variant="primary" onClick={() => void save()} disabled={!dirty || busy}>{busy ? 'Saving…' : 'Save'}</Button>
-        {dirty && <Button onClick={() => setValue(saved)}>Cancel</Button>}
+        {dirty && <Button onClick={() => { setValue(saved); setWords(saved!.removalWords.join('\n')); }}>Cancel</Button>}
       </div>
     </div>
   );

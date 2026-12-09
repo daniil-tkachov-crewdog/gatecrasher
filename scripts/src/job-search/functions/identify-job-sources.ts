@@ -89,8 +89,32 @@ export function dropBanned(list: SourceCompany[]): { kept: SourceCompany[]; drop
   return { kept, dropped };
 }
 
-/** Returns the companies, or null if the step failed (the error is already logged). */
-export async function identifyJobSources(ctx: WorkflowContext, values: EntryValues): Promise<SourceCompany[] | null> {
+/** Web search branch: forces the answer to be {"companies": [{"name", "domain"}]} JSON, nothing else. */
+const NAME_DOMAIN_FORMAT: JsonFormat = {
+  name: 'companies',
+  schema: {
+    type: 'object',
+    additionalProperties: false,
+    required: ['companies'],
+    properties: {
+      companies: {
+        type: 'array',
+        items: {
+          type: 'object',
+          additionalProperties: false,
+          required: ['name', 'domain'],
+          properties: { name: { type: 'string' }, domain: { type: 'string' } },
+        },
+      },
+    },
+  },
+};
+
+/**
+ * Returns the companies, or null if the step failed (the error is already logged).
+ * `domainOnly` (Web search branch): the AI answer is forced to company name + domain only.
+ */
+export async function identifyJobSources(ctx: WorkflowContext, values: EntryValues, opts: { domainOnly?: boolean } = {}): Promise<SourceCompany[] | null> {
   const source = ctx.settings.source;
   const agencies = source === 'agencies';
   const w = jobSourceWords(source);
@@ -99,12 +123,12 @@ export async function identifyJobSources(ctx: WorkflowContext, values: EntryValu
   const key = agencies ? 'agencySourcesPrompt' : 'jobSourcesPrompt';
   const template = given ? (agencies ? GIVEN_AGENCIES_PROMPT_TEMPLATE : GIVEN_COMPANIES_PROMPT_TEMPLATE) : ctx.settings.texts[key];
   const prompt = fillTemplate(template, values);
+  const domainOnly = !!opts.domainOnly;
 
   const task = await ctx.log.task('ai', given ? `AI task: Find the websites of ${values.COMPANIES}` : `AI task: ${stepName}`, prompt);
   let output: string;
   try {
-    const opts = ctx.settings.aiOptions[key];
-    const res = await ctx.ai(prompt, { format: COMPANIES_FORMAT, ...stepAi(opts) });
+    const res = await ctx.ai(prompt, { format: domainOnly ? NAME_DOMAIN_FORMAT : COMPANIES_FORMAT, ...stepAi(ctx.settings.aiOptions[key]) });
     output = res.output;
     await task.end('done');
     await ctx.log.add('ai', `AI output (${aiLabel(res)})`, output);
@@ -122,7 +146,7 @@ export async function identifyJobSources(ctx: WorkflowContext, values: EntryValu
     await ctx.log.add(
       'data',
       `${agencies ? 'Recruitment agencies' : 'Job sources'} identified: ${kept.length} ${w.many}`,
-      kept.map((c) => `${c.name} — ${c.domain} — ${c.careersUrl || 'no careers page'}`).join('\n'),
+      kept.map((c) => (domainOnly ? `${c.name} — ${c.domain}` : `${c.name} — ${c.domain} — ${c.careersUrl || 'no careers page'}`)).join('\n'),
     );
     return kept;
   } catch (err) {

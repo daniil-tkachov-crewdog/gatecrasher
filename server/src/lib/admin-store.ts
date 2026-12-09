@@ -2,7 +2,7 @@
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { ENTRY_FIELD_OPTIONS, WEB_SEARCH_COMPANIES_PROMPT_TEMPLATE, type EntryDataSettings, type WebSearchStepSettings } from '@gatecrasher/scripts/contracts';
+import { DEFAULT_LINK_REMOVAL_WORDS, ENTRY_FIELD_OPTIONS, WEB_SEARCH_COMPANIES_PROMPT_TEMPLATE, type EntryDataSettings, type WebSearchStepSettings } from '@gatecrasher/scripts/contracts';
 
 export type AdminStep = 'entry' | 'webSearch';
 export const ADMIN_STEPS: readonly AdminStep[] = ['entry', 'webSearch'];
@@ -12,7 +12,7 @@ export const STEP_SCRIPTS: Record<AdminStep, string[]> = {
   entry: ['scripts/src/job-search/functions/entry-data.ts'],
   webSearch: [
     'scripts/src/job-search/functions/identify-job-sources.ts',
-    'scripts/src/job-search/functions/web-search.ts',
+    'scripts/src/job-search/functions/site-crawl.ts',
     'scripts/src/job-search/functions/browser-page.ts',
     'scripts/src/job-search/functions/page-utils.ts',
     'scripts/src/shared/ai.ts',
@@ -24,7 +24,7 @@ const repoRoot = fileURLToPath(new URL('../../../', import.meta.url));
 export const allEntryFieldsOn = (): EntryDataSettings =>
   Object.fromEntries(ENTRY_FIELD_OPTIONS.map((o) => [o.value, true])) as EntryDataSettings;
 
-export const defaultWebSearchSettings = (): WebSearchStepSettings => ({ companiesPrompt: WEB_SEARCH_COMPANIES_PROMPT_TEMPLATE, webSearch: true });
+export const defaultWebSearchSettings = (): WebSearchStepSettings => ({ companiesPrompt: WEB_SEARCH_COMPANIES_PROMPT_TEMPLATE, webSearch: true, removalWords: [...DEFAULT_LINK_REMOVAL_WORDS] });
 
 /** Default settings of each step. */
 const DEFAULTS: Record<AdminStep, () => unknown> = { entry: allEntryFieldsOn, webSearch: defaultWebSearchSettings };
@@ -37,7 +37,10 @@ function cleanSettings(step: AdminStep, value: unknown): unknown {
   if (step === 'webSearch') {
     const v = (value ?? {}) as Record<string, unknown>;
     const prompt = typeof v.companiesPrompt === 'string' && v.companiesPrompt.trim() ? v.companiesPrompt : WEB_SEARCH_COMPANIES_PROMPT_TEMPLATE;
-    return { companiesPrompt: prompt, webSearch: v.webSearch !== false } satisfies WebSearchStepSettings;
+    const words = Array.isArray(v.removalWords)
+      ? [...new Set(v.removalWords.filter((w): w is string => typeof w === 'string').map((w) => w.trim().toLowerCase()).filter(Boolean))]
+      : [...DEFAULT_LINK_REMOVAL_WORDS];
+    return { companiesPrompt: prompt, webSearch: v.webSearch !== false, removalWords: words } satisfies WebSearchStepSettings;
   }
   return value;
 }
