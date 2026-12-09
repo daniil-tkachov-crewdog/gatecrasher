@@ -13,7 +13,7 @@ import { config } from '../config.js';
 import { logger, type LogTask } from './logger.js';
 import { userStore } from './store.js';
 import { toDbEntry, type SourceRow } from './rows.js';
-import { adminEntryFields } from './admin-store.js';
+import { adminEntryFields, adminWebSearch } from './admin-store.js';
 
 export interface WorkflowState {
   status: WorkflowStatus;
@@ -65,10 +65,11 @@ function setStatus(r: UserRun, next: WorkflowStatus): void {
 
 async function loadSettings(db: SupabaseClient, userId: string): Promise<WorkflowSettingsData> {
   const s = userStore(db, userId);
-  const [jobSource, userEntryData, adminEntryData, candidateData, pdfCv, filter, texts, aiOptions, cvProfile, application] = await Promise.all([
+  const [jobSource, userEntryData, adminEntryData, webSearch, candidateData, pdfCv, filter, userTexts, userAiOptions, cvProfile, application] = await Promise.all([
     s.get('job_source'),
     s.get('entry_data'),
     adminEntryFields(db),
+    adminWebSearch(db),
     s.get('candidate_data'),
     s.get('pdf_cv'),
     s.get('filter'),
@@ -79,6 +80,9 @@ async function loadSettings(db: SupabaseClient, userId: string): Promise<Workflo
   ]);
   // A Dashboard field is used only when both the admin (Admin → Workflow) and the user have it ticked.
   const entryData = Object.fromEntries(Object.entries(userEntryData).map(([k, on]) => [k, on && adminEntryData[k as keyof typeof adminEntryData]])) as typeof userEntryData;
+  // Admin → Workflow → Web search: its companies prompt and web search tick box are used in every run.
+  const texts = { ...userTexts, jobSourcesPrompt: webSearch.companiesPrompt };
+  const aiOptions = { ...userAiOptions, jobSourcesPrompt: { ...userAiOptions.jobSourcesPrompt, webSearch: webSearch.webSearch } };
   return { source: jobSource.source, entryData, candidateData, pdfCv, filter, texts, aiOptions, cvProfile, application };
 }
 

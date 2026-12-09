@@ -2,14 +2,21 @@
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { ENTRY_FIELD_OPTIONS, type EntryDataSettings } from '@gatecrasher/scripts/contracts';
+import { ENTRY_FIELD_OPTIONS, WEB_SEARCH_COMPANIES_PROMPT_TEMPLATE, type EntryDataSettings, type WebSearchStepSettings } from '@gatecrasher/scripts/contracts';
 
-export type AdminStep = 'entry';
-export const ADMIN_STEPS: readonly AdminStep[] = ['entry'];
+export type AdminStep = 'entry' | 'webSearch';
+export const ADMIN_STEPS: readonly AdminStep[] = ['entry', 'webSearch'];
 
 /** Backend source files each step runs, shown in its Scripts tab (paths from the repo root). */
 export const STEP_SCRIPTS: Record<AdminStep, string[]> = {
   entry: ['scripts/src/job-search/functions/entry-data.ts'],
+  webSearch: [
+    'scripts/src/job-search/functions/identify-job-sources.ts',
+    'scripts/src/job-search/functions/web-search.ts',
+    'scripts/src/job-search/functions/browser-page.ts',
+    'scripts/src/job-search/functions/page-utils.ts',
+    'scripts/src/shared/ai.ts',
+  ],
 };
 
 const repoRoot = fileURLToPath(new URL('../../../', import.meta.url));
@@ -17,13 +24,20 @@ const repoRoot = fileURLToPath(new URL('../../../', import.meta.url));
 export const allEntryFieldsOn = (): EntryDataSettings =>
   Object.fromEntries(ENTRY_FIELD_OPTIONS.map((o) => [o.value, true])) as EntryDataSettings;
 
-/** Default settings of each step: every field on. */
-const DEFAULTS: Record<AdminStep, () => unknown> = { entry: allEntryFieldsOn };
+export const defaultWebSearchSettings = (): WebSearchStepSettings => ({ companiesPrompt: WEB_SEARCH_COMPANIES_PROMPT_TEMPLATE, webSearch: true });
+
+/** Default settings of each step. */
+const DEFAULTS: Record<AdminStep, () => unknown> = { entry: allEntryFieldsOn, webSearch: defaultWebSearchSettings };
 
 function cleanSettings(step: AdminStep, value: unknown): unknown {
   if (step === 'entry') {
     const v = (value ?? {}) as Record<string, unknown>;
     return Object.fromEntries(ENTRY_FIELD_OPTIONS.map((o) => [o.value, v[o.value] !== false])) as EntryDataSettings;
+  }
+  if (step === 'webSearch') {
+    const v = (value ?? {}) as Record<string, unknown>;
+    const prompt = typeof v.companiesPrompt === 'string' && v.companiesPrompt.trim() ? v.companiesPrompt : WEB_SEARCH_COMPANIES_PROMPT_TEMPLATE;
+    return { companiesPrompt: prompt, webSearch: v.webSearch !== false } satisfies WebSearchStepSettings;
   }
   return value;
 }
@@ -86,5 +100,14 @@ export async function adminEntryFields(db: SupabaseClient): Promise<EntryDataSet
     return (await getStepSettings(db, 'entry')) as EntryDataSettings;
   } catch {
     return allEntryFieldsOn();
+  }
+}
+
+/** Admin "Web search" settings; defaults when unset or when the table is not there yet. */
+export async function adminWebSearch(db: SupabaseClient): Promise<WebSearchStepSettings> {
+  try {
+    return (await getStepSettings(db, 'webSearch')) as WebSearchStepSettings;
+  } catch {
+    return defaultWebSearchSettings();
   }
 }

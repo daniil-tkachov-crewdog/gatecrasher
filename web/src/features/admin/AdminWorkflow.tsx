@@ -2,7 +2,7 @@
 import { useState } from 'react';
 import { EmptyState, Modal, PageHeader, Tabs } from '@gatecrasher/design';
 import { ENTRY_FIELD_OPTIONS } from '@gatecrasher/scripts/contracts';
-import { FieldsSettings, ScriptsPanel } from './StepPanels';
+import { FieldsSettings, ScriptsPanel, WebSearchSettings } from './StepPanels';
 
 type NodeId = 'entry' | 'webSearch' | 'webVerify' | 'dbSearch' | 'dbFilter' | 'dbVerify' | 'cv' | 'account' | 'form' | 'apply';
 
@@ -57,6 +57,12 @@ const DESCRIPTIONS: Partial<Record<NodeId, string[]>> = {
     'Where the data comes from: the Dashboard fields the user filled in before pressing Start. Each queued job title runs its own workflow, so this step runs once per job title.',
     'What data it is: Job title, Location, Company name (a list of companies), Job type (e.g. full-time, part-time), Seniority level and Business sector. A field is used only if it is ticked here in Settings and also ticked by the user in their own Settings → Workflow; an unused or empty field becomes "any".',
     'What it is used for: the values fill the {JOB_TITLE}, {LOCATION}, {COMPANIES}, {JOB_TYPE}, {SENIORITY}, {SECTOR} and {COMPANY_COUNT} placeholders in the AI prompts and the web search query (Web search branch), and become plain lists the Database search branch uses to filter out unsuitable jobs by job title, location, job type, seniority and sector.',
+  ],
+  webSearch: [
+    'The first step of the Web search branch. It finds the companies most likely to hire the candidate, then looks for their job adverts on their own websites.',
+    'Find the companies: one AI call per run. The prompt (Settings) is filled with the entry data — job title of this run, location, seniority level, job type, business sector and the number of companies to find — and asks the AI for that many companies with their website and careers page. With the Web search tick box on, the AI may search the web for this call. If the user named companies in the Dashboard "Company name" field, the AI finds those companies\' websites instead.',
+    'Find the job adverts: for each company, its careers page is opened in the run\'s Browser tab, every link is collected (following "Next" / "Load more"), and the AI picks the links that are single job adverts matching the search.',
+    'What it passes on: the job advert links, to 2.1.2 Job verification.',
   ],
 };
 
@@ -113,8 +119,8 @@ export function AdminWorkflowPage() {
             {tab === 'Description' && (DESCRIPTIONS[openNode.id] ?? [openNode.about]).map((p, i) => <p key={i} style={{ margin: 0 }}>{p}</p>)}
             {tab === 'Settings' && (openNode.id === 'entry'
               ? <FieldsSettings step="entry" options={ENTRY_FIELD_OPTIONS} intro="Ticked Dashboard fields are used as the entry data in every user's workflow." />
-              : <EmptyState>No settings yet.</EmptyState>)}
-            {tab === 'Scripts' && (openNode.id === 'entry' ? <ScriptsPanel step="entry" /> : <EmptyState>No scripts yet.</EmptyState>)}
+              : openNode.id === 'webSearch' ? <WebSearchSettings /> : <EmptyState>No settings yet.</EmptyState>)}
+            {tab === 'Scripts' && (openNode.id === 'entry' || openNode.id === 'webSearch' ? <ScriptsPanel step={openNode.id} /> : <EmptyState>No scripts yet.</EmptyState>)}
           </div>
         </Modal>
       )}

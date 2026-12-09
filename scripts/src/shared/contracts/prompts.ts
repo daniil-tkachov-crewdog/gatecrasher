@@ -13,6 +13,35 @@ Rules:
 Return only JSON, no other text, no citations:
 {"companies": [{"name": "Company", "domain": "company.com", "careersUrl": "https://company.com/careers"}]}`
 
+/** Admin → Workflow → Web search: finds the companies and their websites. Same JSON shape as the job sources prompt. */
+export const WEB_SEARCH_COMPANIES_PROMPT_TEMPLATE = `Find {COMPANY_COUNT} real companies, each with its own website, that are most likely to hire a candidate for this job:
+- Job title: {JOB_TITLE}
+- Location: {LOCATION}
+- Seniority level: {SENIORITY}
+- Job type: {JOB_TYPE}
+- Business sector: {SECTOR}
+Prefer companies that are actively hiring for this role in this location now.
+For each company give its main website domain and the direct URL of its careers/jobs page.
+Rules:
+- Exactly {COMPANY_COUNT} companies, no duplicates.
+- Only direct employers. No recruitment or staffing agencies, no "Confidential" or unnamed companies.
+- "domain" is the company's own real website domain (plain ASCII, e.g. company.com).
+- "careersUrl" must be on the company's own domain only (e.g. company.com/careers or careers.company.com).
+  Never use any other website or search result URLs.
+  If you cannot find the company's own careers page, use "".
+Return only JSON, no other text, no citations:
+{"companies": [{"name": "Company", "domain": "company.com", "careersUrl": "https://company.com/careers"}]}`
+
+/** Placeholders the web search companies prompt can use, and where each value comes from. */
+export const WEB_SEARCH_PROMPT_PLACEHOLDERS: { key: string; from: string }[] = [
+  { key: '{JOB_TITLE}', from: 'Dashboard job title of this run (each queued job title is its own run)' },
+  { key: '{LOCATION}', from: 'Dashboard Location' },
+  { key: '{SENIORITY}', from: 'Dashboard Seniority level' },
+  { key: '{JOB_TYPE}', from: 'Dashboard Job type' },
+  { key: '{SECTOR}', from: 'Dashboard Business sector' },
+  { key: '{COMPANY_COUNT}', from: 'Dashboard number of companies to find' },
+]
+
 /**
  * "Identify job sources" when the Dashboard "Company name" field has companies: find those companies' own websites
  * instead of picking random companies. {COMPANIES} — the names, comma-separated.

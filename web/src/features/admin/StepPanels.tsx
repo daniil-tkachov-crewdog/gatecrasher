@@ -1,6 +1,7 @@
 // Admin workflow step pop-up panels: Settings (tick list of fields) and Scripts (view, edit, approve, save).
 import { useEffect, useState } from 'react';
 import { Button, EmptyState, Modal } from '@gatecrasher/design';
+import { WEB_SEARCH_PROMPT_PLACEHOLDERS, type WebSearchStepSettings } from '@gatecrasher/scripts/contracts';
 import { adminApi, type StepScript } from './adminApi';
 
 const errText = (e: unknown) => (e instanceof Error ? e.message : 'Something went wrong');
@@ -44,6 +45,69 @@ export function FieldsSettings<K extends string>({ step, intro, options }: { ste
             </label>
           </li>
         ))}
+      </ul>
+      {error && <p className="gc-alert gc-alert--danger">{error}</p>}
+      <div className="gc-row">
+        <Button variant="primary" onClick={() => void save()} disabled={!dirty || busy}>{busy ? 'Saving…' : 'Save'}</Button>
+        {dirty && <Button onClick={() => setValue(saved)}>Cancel</Button>}
+      </div>
+    </div>
+  );
+}
+
+/** Web search step: the companies AI prompt and the "Web search" tick box (on by default). */
+export function WebSearchSettings() {
+  const [value, setValue] = useState<WebSearchStepSettings | null>(null);
+  const [saved, setSaved] = useState<WebSearchStepSettings | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    adminApi.stepSettings<WebSearchStepSettings>('webSearch').then((v) => { setValue(v); setSaved(v); }, (e) => setError(errText(e)));
+  }, []);
+
+  if (!value) return error ? <p className="gc-alert gc-alert--danger">{error}</p> : <EmptyState>Loading…</EmptyState>;
+  const dirty = JSON.stringify(value) !== JSON.stringify(saved);
+  const save = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      const v = await adminApi.saveStepSettings('webSearch', value);
+      setValue(v);
+      setSaved(v);
+    } catch (e) {
+      setError(errText(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="gc-stack">
+      <div className="gc-stack" style={{ gap: 8 }}>
+        <strong>AI prompt: find companies</strong>
+        <p className="gc-muted" style={{ margin: 0 }}>Sent once per run. Asks the AI for the companies, with their websites, most likely to hire the candidate. Used in every user's workflow.</p>
+        <textarea
+          className="admin-code__text admin-prompt"
+          value={value.companiesPrompt}
+          onChange={(e) => setValue({ ...value, companiesPrompt: e.target.value })}
+          spellCheck={false}
+          rows={Math.min(30, Math.max(12, value.companiesPrompt.split('\n').length + 1))}
+        />
+        <ul className="admin-placeholders">
+          {WEB_SEARCH_PROMPT_PLACEHOLDERS.map((p) => (
+            <li key={p.key}><code>{p.key}</code> <span className="gc-muted">{p.from}</span></li>
+          ))}
+        </ul>
+        <p className="gc-muted" style={{ margin: 0, fontSize: 12 }}>An unused or empty field becomes "any".</p>
+      </div>
+      <ul className="admin-ticks">
+        <li>
+          <label>
+            <input type="checkbox" checked={value.webSearch} onChange={() => setValue({ ...value, webSearch: !value.webSearch })} />
+            <span>Web search <span className="gc-muted">— lets ChatGPT search the web for this call</span></span>
+          </label>
+        </li>
       </ul>
       {error && <p className="gc-alert gc-alert--danger">{error}</p>}
       <div className="gc-row">

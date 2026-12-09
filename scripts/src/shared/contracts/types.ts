@@ -48,6 +48,14 @@ export type WorkflowTextSetting =
 /** Settings for the "Get the entry data" step: true = the field is used in the search. */
 export type EntryDataSettings = Record<EntryField, boolean>
 
+/** Admin settings of the "Web search" step (Admin → Workflow). */
+export interface WebSearchStepSettings {
+  /** AI prompt that finds the companies and their websites. {X} placeholders come from the entry data. */
+  companiesPrompt: string
+  /** Lets the AI use web search for this call. */
+  webSearch: boolean
+}
+
 /** CV tab fields that can be used in CV generation ("Get candidate's data" step). */
 export type CandidateField =
   | 'name'
