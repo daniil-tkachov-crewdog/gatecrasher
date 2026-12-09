@@ -107,6 +107,20 @@
 .admin-plan { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 500; border: 1px solid var(--border); }
 .admin-plan--pro { color: #16a34a; border-color: #16a34a55; background: #16a34a14; }
 .admin-plan--custom { color: #7c3aed; border-color: #7c3aed55; background: #7c3aed14; }
+.admin-ticks { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.admin-ticks li + li { border-top: 1px solid var(--border); }
+.admin-ticks label { display: flex; align-items: center; gap: 12px; min-height: 44px; cursor: pointer; }
+.admin-ticks input { appearance: none; width: 20px; height: 20px; margin: 0; flex-shrink: 0; border: 1.5px solid var(--muted); border-radius: 50%; cursor: pointer; display: grid; place-content: center; }
+.admin-ticks input:checked { background: var(--primary); border-color: var(--primary); }
+.admin-ticks input:checked::after { content: ''; width: 5px; height: 9px; margin-top: -2px; border: solid var(--bg); border-width: 0 2px 2px 0; transform: rotate(45deg); }
+.admin-code { display: flex; flex-direction: column; gap: 8px; }
+.admin-code__head { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.admin-code__path { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.admin-code__meta { color: var(--muted); font-size: 12px; }
+.admin-code__text { width: 100%; resize: vertical; padding: 12px; border: 1px solid var(--border); border-radius: var(--r-md); background: var(--surface-2); color: var(--text);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px; line-height: 1.55; white-space: pre; overflow: auto; tab-size: 2; }
+.admin-code__text:read-only { cursor: default; }
+.admin-code__text:not(:read-only) { background: var(--surface); outline: 1px solid var(--primary); }
 .admin-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 16px; }
 
 @media (max-width: 760px) {

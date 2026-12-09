@@ -1,6 +1,8 @@
 // Admin → Workflow: a copy of the user's Settings → Workflow canvas with every step. Step settings come later.
 import { useState } from 'react';
 import { EmptyState, Modal, PageHeader, Tabs } from '@gatecrasher/design';
+import { ENTRY_FIELD_OPTIONS } from '@gatecrasher/scripts/contracts';
+import { FieldsSettings, ScriptsPanel } from './StepPanels';
 
 type NodeId = 'entry' | 'webSearch' | 'webVerify' | 'dbSearch' | 'dbFilter' | 'dbVerify' | 'cv' | 'account' | 'form' | 'apply';
 
@@ -47,6 +49,16 @@ const EDGES: { from: NodeId; to: NodeId; label?: string }[] = [
 ];
 
 const STEP_TABS = ['Description', 'Settings', 'Scripts'];
+
+/** Full Description tab text, where written. */
+const DESCRIPTIONS: Partial<Record<NodeId, string[]>> = {
+  entry: [
+    'The first step of every workflow run. It collects the search criteria the user entered on their Dashboard and prepares them for the rest of the workflow.',
+    'Where the data comes from: the Dashboard fields the user filled in before pressing Start. Each queued job title runs its own workflow, so this step runs once per job title.',
+    'What data it is: Job title, Location, Company name (a list of companies), Job type (e.g. full-time, part-time), Seniority level and Business sector. A field is used only if it is ticked here in Settings and also ticked by the user in their own Settings → Workflow; an unused or empty field becomes "any".',
+    'What it is used for: the values fill the {JOB_TITLE}, {LOCATION}, {COMPANIES}, {JOB_TYPE}, {SENIORITY}, {SECTOR} and {COMPANY_COUNT} placeholders in the AI prompts and the web search query (Web search branch), and become plain lists the Database search branch uses to filter out unsuitable jobs by job title, location, job type, seniority and sector.',
+  ],
+};
 
 const CANVAS_W = 1760 + W + 40;
 const CANVAS_H = BOTTOM + H + 50;
@@ -98,9 +110,11 @@ export function AdminWorkflowPage() {
         <Modal title={`${openNode.num}. ${openNode.name}`} onClose={() => setOpen(null)} wide={!!openNode.wide}>
           <div className="gc-stack">
             <Tabs tabs={STEP_TABS} active={tab} onChange={setTab} />
-            {tab === 'Description' && <p className="gc-muted" style={{ margin: 0 }}>{openNode.about}</p>}
-            {tab === 'Settings' && <EmptyState>No settings yet.</EmptyState>}
-            {tab === 'Scripts' && <EmptyState>No scripts yet.</EmptyState>}
+            {tab === 'Description' && (DESCRIPTIONS[openNode.id] ?? [openNode.about]).map((p, i) => <p key={i} style={{ margin: 0 }}>{p}</p>)}
+            {tab === 'Settings' && (openNode.id === 'entry'
+              ? <FieldsSettings step="entry" options={ENTRY_FIELD_OPTIONS} intro="Ticked Dashboard fields are used as the entry data in every user's workflow." />
+              : <EmptyState>No settings yet.</EmptyState>)}
+            {tab === 'Scripts' && (openNode.id === 'entry' ? <ScriptsPanel step="entry" /> : <EmptyState>No scripts yet.</EmptyState>)}
           </div>
         </Modal>
       )}

@@ -1,0 +1,146 @@
+// Admin workflow step pop-up panels: Settings (tick list of fields) and Scripts (view, edit, approve, save).
+import { useEffect, useState } from 'react';
+import { Button, EmptyState, Modal } from '@gatecrasher/design';
+import { adminApi, type StepScript } from './adminApi';
+
+const errText = (e: unknown) => (e instanceof Error ? e.message : 'Something went wrong');
+
+/** Round tick boxes, one per field, all on by default. Saves to the step's admin settings. */
+export function FieldsSettings<K extends string>({ step, intro, options }: { step: string; intro: string; options: { value: K; label: string }[] }) {
+  const [value, setValue] = useState<Record<K, boolean> | null>(null);
+  const [saved, setSaved] = useState<Record<K, boolean> | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    adminApi.stepSettings<Record<K, boolean>>(step).then((v) => { setValue(v); setSaved(v); }, (e) => setError(errText(e)));
+  }, [step]);
+
+  if (!value) return error ? <p className="gc-alert gc-alert--danger">{error}</p> : <EmptyState>Loading…</EmptyState>;
+  const dirty = JSON.stringify(value) !== JSON.stringify(saved);
+  const save = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      const v = await adminApi.saveStepSettings(step, value);
+      setValue(v);
+      setSaved(v);
+    } catch (e) {
+      setError(errText(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="gc-stack">
+      <p className="gc-muted" style={{ margin: 0 }}>{intro}</p>
+      <ul className="admin-ticks">
+        {options.map((o) => (
+          <li key={o.value}>
+            <label>
+              <input type="checkbox" checked={value[o.value]} onChange={() => setValue({ ...value, [o.value]: !value[o.value] })} />
+              <span>{o.label}</span>
+            </label>
+          </li>
+        ))}
+      </ul>
+      {error && <p className="gc-alert gc-alert--danger">{error}</p>}
+      <div className="gc-row">
+        <Button variant="primary" onClick={() => void save()} disabled={!dirty || busy}>{busy ? 'Saving…' : 'Save'}</Button>
+        {dirty && <Button onClick={() => setValue(saved)}>Cancel</Button>}
+      </div>
+    </div>
+  );
+}
+
+/** The backend code the step runs. Read-only until Edit; Save asks for approval first. */
+export function ScriptsPanel({ step }: { step: string }) {
+  const [scripts, setScripts] = useState<StepScript[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    adminApi.stepScripts(step).then(setScripts, (e) => setError(errText(e)));
+  }, [step]);
+  if (!scripts) return error ? <p className="gc-alert gc-alert--danger">{error}</p> : <EmptyState>Loading…</EmptyState>;
+  if (!scripts.length) return <EmptyState>No scripts.</EmptyState>;
+  return (
+    <div className="gc-stack">
+      {scripts.map((s) => <ScriptEditor key={s.path} step={step} script={s} onSaved={setScripts} />)}
+    </div>
+  );
+}
+
+function ScriptEditor({ step, script, onSaved }: { step: string; script: StepScript; onSaved: (s: StepScript[]) => void }) {
+  const current = script.saved?.code ?? script.original;
+  const [editing, setEditing] = useState(false);
+  const [code, setCode] = useState(current);
+  const [confirm, setConfirm] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const cancel = () => { setCode(current); setEditing(false); setError(null); };
+  const save = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      onSaved(await adminApi.saveStepScript(step, script.path, code));
+      setEditing(false);
+      setConfirm(false);
+    } catch (e) {
+      setError(errText(e));
+      setConfirm(false);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="admin-code">
+      <div className="admin-code__head">
+        <div style={{ minWidth: 0 }}>
+          <div className="admin-code__path" title={script.path}>{script.path}</div>
+          <div className="admin-code__meta">{script.saved ? `Edited ${new Date(script.saved.savedAt).toLocaleString()}` : 'Original'}</div>
+        </div>
+        <div className="gc-row">
+          {editing ? (
+            <>
+              <Button onClick={cancel} disabled={busy}>Cancel</Button>
+              <Button variant="primary" onClick={() => setConfirm(true)} disabled={busy || code === current}>Save</Button>
+            </>
+          ) : (
+            <Button onClick={() => setEditing(true)}>Edit</Button>
+          )}
+        </div>
+      </div>
+      <textarea
+        className="admin-code__text"
+        value={editing ? code : current}
+        readOnly={!editing}
+        onChange={(e) => setCode(e.target.value)}
+        spellCheck={false}
+        rows={Math.min(30, Math.max(10, current.split('\n').length))}
+      />
+      {error && <p className="gc-alert gc-alert--danger">{error}</p>}
+      {confirm && (
+        <Modal title="Approve the edit" onClose={() => setConfirm(false)}>
+          <div className="gc-stack">
+            <p style={{ margin: 0 }}>Save your changes to <strong>{script.path}</strong>?</p>
+            <p className="gc-muted" style={{ margin: 0 }}>{changedLines(current, code)} line(s) changed.</p>
+            <div className="gc-row">
+              <Button variant="primary" onClick={() => void save()} disabled={busy}>{busy ? 'Saving…' : 'Approve and save'}</Button>
+              <Button onClick={() => setConfirm(false)} disabled={busy}>Back to editing</Button>
+            </div>
+          </div>
+        </Modal>
+      )}
+    </div>
+  );
+}
+
+function changedLines(a: string, b: string): number {
+  const x = a.split('\n');
+  const y = b.split('\n');
+  let n = Math.abs(x.length - y.length);
+  for (let i = 0; i < Math.min(x.length, y.length); i++) if (x[i] !== y[i]) n++;
+  return n;
+}

@@ -3,6 +3,7 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify';
 import { config } from '../config.js';
+import { ADMIN_STEPS, STEP_SCRIPTS, getStepScripts, getStepSettings, saveStepScript, saveStepSettings, type AdminStep } from '../lib/admin-store.js';
 
 const TOKEN_TTL_MS = 12 * 60 * 60 * 1000;
 
@@ -80,9 +81,42 @@ export const adminRoutes: FastifyPluginAsync = async (app) => {
 
   app.get('/me', { preHandler: requireAdmin }, async () => ({ username: config.adminUsername }));
 
+  const stepOf = (req: FastifyRequest<{ Params: { step: string } }>, reply: FastifyReply): AdminStep | null => {
+    if (!app.supabase) return void reply.code(503).send({ error: 'Supabase is not configured on the server' }), null;
+    const step = req.params.step as AdminStep;
+    if (!ADMIN_STEPS.includes(step)) return void reply.code(404).send({ error: 'Unknown step' }), null;
+    return step;
+  };
+
+  app.get<{ Params: { step: string } }>('/workflow/:step/settings', { preHandler: requireAdmin }, async (req, reply) => {
+    const step = stepOf(req, reply);
+    return step && getStepSettings(app.supabase!, step);
+  });
+
+  app.put<{ Params: { step: string } }>('/workflow/:step/settings', { preHandler: requireAdmin }, async (req, reply) => {
+    const step = stepOf(req, reply);
+    return step && saveStepSettings(app.supabase!, step, req.body);
+  });
+
+  app.get<{ Params: { step: string } }>('/workflow/:step/scripts', { preHandler: requireAdmin }, async (req, reply) => {
+    const step = stepOf(req, reply);
+    return step && getStepScripts(app.supabase!, step);
+  });
+
+  app.put<{ Params: { step: string }; Body: { path?: string; code?: string } }>('/workflow/:step/scripts', { preHandler: requireAdmin }, async (req, reply) => {
+    const step = stepOf(req, reply);
+    if (!step) return;
+    const { path = '', code } = req.body ?? {};
+    if (!STEP_SCRIPTS[step].includes(path) || typeof code !== 'string') return reply.code(400).send({ error: 'Invalid script' });
+    return saveStepScript(app.supabase!, step, path, code);
+  });
+
   app.get('/users', { preHandler: requireAdmin }, async (_req, reply) => {
     if (!app.supabase) return reply.code(503).send({ error: 'Supabase is not configured on the server' });
     const users: AdminUser[] = [];
+    const plans = new Map<string, unknown>();
+    const { data: rows } = await app.supabase.from('users').select('id, plan');
+    for (const r of rows ?? []) plans.set(r.id as string, r.plan);
     for (let page = 1; ; page++) {
       const { data, error } = await app.supabase.auth.admin.listUsers({ page, perPage: 1000 });
       if (error) throw error;
@@ -91,7 +125,7 @@ export const adminRoutes: FastifyPluginAsync = async (app) => {
           id: u.id,
           email: u.email ?? '',
           name: (u.user_metadata?.full_name as string | undefined) ?? '',
-          plan: planOf(u.app_metadata?.plan),
+          plan: planOf(plans.get(u.id)),
           createdAt: u.created_at,
           lastSignInAt: u.last_sign_in_at ?? null,
           confirmed: Boolean(u.email_confirmed_at),
@@ -103,7 +137,7 @@ export const adminRoutes: FastifyPluginAsync = async (app) => {
   });
 };
 
-/** Account status, kept in the user's Supabase app_metadata.plan (server-set only). Missing = freemium. */
+/** Account status from public.users.plan ('free' | 'pro' | 'custom'). Missing = freemium. */
 export type UserPlan = 'freemium' | 'pro' | 'custom';
 const planOf = (v: unknown): UserPlan => (v === 'pro' || v === 'custom' ? v : 'freemium');
 

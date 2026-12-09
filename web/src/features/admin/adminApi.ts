@@ -36,9 +36,21 @@ export interface AdminUser {
   confirmed: boolean;
 }
 
+export interface StepScript {
+  path: string;
+  original: string;
+  saved: { code: string; savedAt: string } | null;
+}
+
+const put = <T>(path: string, body: unknown) => call<T>(path, { method: 'PUT', body: JSON.stringify(body) });
+
 export const adminApi = {
   login: (username: string, password: string) =>
     call<{ token: string; expiresAt: number }>('/login', { method: 'POST', body: JSON.stringify({ username, password }) }),
   me: () => call<{ username: string }>('/me'),
   users: () => call<AdminUser[]>('/users'),
+  stepSettings: <T>(step: string) => call<T>(`/workflow/${step}/settings`),
+  saveStepSettings: <T>(step: string, value: T) => put<T>(`/workflow/${step}/settings`, value),
+  stepScripts: (step: string) => call<StepScript[]>(`/workflow/${step}/scripts`),
+  saveStepScript: (step: string, path: string, code: string) => put<StepScript[]>(`/workflow/${step}/scripts`, { path, code }),
 };
