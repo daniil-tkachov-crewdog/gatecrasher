@@ -5,6 +5,7 @@ import { LandingPage } from '../features/landing/LandingPage';
 import { PrivacyPage } from '../features/legal/PrivacyPage';
 import { TermsPage } from '../features/legal/TermsPage';
 import { PricingPage } from '../features/pricing/PricingPage';
+import { ResetPasswordPage } from '../features/auth/ResetPasswordPage';
 import { ContactPage } from '../features/contact/ContactPage';
 import { SignInPage } from '../features/auth/SignInPage';
 import { DashboardPage } from '../features/dashboard/DashboardPage';
@@ -27,6 +28,7 @@ import { AdminWorkflowPage } from '../features/admin/AdminWorkflow';
 export const router = createBrowserRouter([
   { path: '/', element: <LandingPage /> },
   { path: '/sign-in', element: <SignInPage /> },
+  { path: '/reset-password', element: <ResetPasswordPage /> },
   { path: '/privacy', element: <PrivacyPage /> },
   { path: '/terms', element: <TermsPage /> },
   { path: '/contact', element: <ContactPage /> },

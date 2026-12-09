@@ -79,6 +79,8 @@
 .auth-card h1 { font-size: 24px; font-weight: 600; letter-spacing: -.02em; }
 .auth-card > p { color: var(--muted); margin: 4px 0 0; }
 .auth-card form { margin-top: 24px; }
+.auth-link { align-self: flex-end; margin-top: -4px; padding: 0; border: 0; background: none; color: var(--muted); font: inherit; font-size: 14px; cursor: pointer; }
+.auth-link:hover { color: var(--text); text-decoration: underline; text-underline-offset: 3px; }
 .auth-back { margin-top: 24px; color: var(--muted); font-size: 14px; }
 .auth-back:hover { color: var(--text); }
 

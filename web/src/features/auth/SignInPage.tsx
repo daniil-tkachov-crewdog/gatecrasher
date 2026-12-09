@@ -4,7 +4,7 @@ import { Button, TextField } from '@gatecrasher/design';
 import { supabase } from '../../lib/supabase';
 import { useAuth } from './AuthProvider';
 
-type Mode = 'sign-in' | 'sign-up';
+type Mode = 'sign-in' | 'sign-up' | 'reset';
 
 export function SignInPage() {
   const { session } = useAuth();
@@ -25,6 +25,12 @@ export function SignInPage() {
     setBusy(true);
     setError(null);
     setNotice(null);
+    if (mode === 'reset') {
+      const { error } = await supabase.auth.resetPasswordForEmail(email, { redirectTo: `${window.location.origin}/reset-password` });
+      setBusy(false);
+      if (error) return setError(error.message);
+      return setNotice('If an account exists for this email, a password reset link is on its way.');
+    }
     const res =
       mode === 'sign-in'
         ? await supabase.auth.signInWithPassword({ email, password })
@@ -36,21 +42,24 @@ export function SignInPage() {
   };
 
   const signIn = mode === 'sign-in';
+  const reset = mode === 'reset';
+  const switchTo = (m: Mode) => { setMode(m); setError(null); setNotice(null); };
   return (
     <div className="auth-wrap">
       <Link to="/" className="brand">Gatecrasher</Link>
       <div className="gc-card auth-card">
-        <h1>{signIn ? 'Sign in' : 'Create account'}</h1>
-        <p>{signIn ? 'Welcome back to Gatecrasher.' : 'Start applying with Gatecrasher.'}</p>
+        <h1>{reset ? 'Reset your password' : signIn ? 'Sign in' : 'Create account'}</h1>
+        <p>{reset ? 'Enter your email and we’ll send you a reset link.' : signIn ? 'Welcome back to Gatecrasher.' : 'Start applying with Gatecrasher.'}</p>
         <form className="gc-stack" onSubmit={submit}>
           {!signIn && <TextField label="Full name" value={fullName} onChange={(e) => setFullName(e.target.value)} autoComplete="name" />}
           <TextField label="Email" type="email" placeholder="you@example.com" required value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" />
-          <TextField label="Password" type="password" required minLength={6} value={password} onChange={(e) => setPassword(e.target.value)} autoComplete={signIn ? 'current-password' : 'new-password'} />
+          {!reset && <TextField label="Password" type="password" required minLength={6} value={password} onChange={(e) => setPassword(e.target.value)} autoComplete={signIn ? 'current-password' : 'new-password'} />}
+          {signIn && <button type="button" className="auth-link" onClick={() => switchTo('reset')}>Forgot your password?</button>}
           {error && <p className="gc-alert gc-alert--danger">{error}</p>}
           {notice && <p className="gc-alert">{notice}</p>}
-          <Button type="submit" variant="primary" disabled={busy} style={{ marginTop: 4 }}>{busy ? 'Please wait…' : signIn ? 'Sign in' : 'Create account'}</Button>
-          <Button onClick={() => { setMode(signIn ? 'sign-up' : 'sign-in'); setError(null); setNotice(null); }}>
-            {signIn ? 'Create account' : 'I already have an account'}
+          <Button type="submit" variant="primary" disabled={busy} style={{ marginTop: 4 }}>{busy ? 'Please wait…' : reset ? 'Send reset link' : signIn ? 'Sign in' : 'Create account'}</Button>
+          <Button onClick={() => switchTo(signIn ? 'sign-up' : 'sign-in')}>
+            {reset ? 'Back to sign in' : signIn ? 'Create account' : 'I already have an account'}
           </Button>
         </form>
       </div>
