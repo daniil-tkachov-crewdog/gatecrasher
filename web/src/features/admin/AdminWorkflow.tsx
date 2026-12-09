@@ -1,6 +1,6 @@
 // Admin → Workflow: a copy of the user's Settings → Workflow canvas with every step. Step settings come later.
 import { useState } from 'react';
-import { EmptyState, Modal, PageHeader } from '@gatecrasher/design';
+import { EmptyState, Modal, PageHeader, Tabs } from '@gatecrasher/design';
 
 type NodeId = 'entry' | 'webSearch' | 'webVerify' | 'dbSearch' | 'dbFilter' | 'dbVerify' | 'cv' | 'account' | 'form' | 'apply';
 
@@ -46,6 +46,8 @@ const EDGES: { from: NodeId; to: NodeId; label?: string }[] = [
   { from: 'form', to: 'apply' },
 ];
 
+const STEP_TABS = ['Description', 'Settings', 'Scripts'];
+
 const CANVAS_W = 1760 + W + 40;
 const CANVAS_H = BOTTOM + H + 50;
 const byId = Object.fromEntries(NODES.map((n) => [n.id, n])) as Record<NodeId, NodeDef>;
@@ -69,7 +71,9 @@ function Edge({ from, to, label }: { from: NodeDef; to: NodeDef; label?: string 
 
 export function AdminWorkflowPage() {
   const [open, setOpen] = useState<NodeId | null>(null);
+  const [tab, setTab] = useState(STEP_TABS[0]!);
   const openNode = open ? byId[open] : null;
+  const openStep = (id: NodeId) => { setTab(STEP_TABS[0]!); setOpen(id); };
   return (
     <>
       <PageHeader title="Workflow" description="How the app finds jobs, generates CVs and applies." />
@@ -79,10 +83,10 @@ export function AdminWorkflowPage() {
             {EDGES.map((e) => <Edge key={`${e.from}-${e.to}`} from={byId[e.from]} to={byId[e.to]} label={e.label} />)}
           </svg>
           {NODES.map((n) => (
-            <div key={n.id} className="gc-flow-node" style={{ left: n.x, top: n.y, width: W, height: H }} onDoubleClick={() => setOpen(n.id)}>
+            <div key={n.id} className="gc-flow-node" style={{ left: n.x, top: n.y, width: W, height: H }} onDoubleClick={() => openStep(n.id)}>
               <div className="gc-flow-node__head">
                 <span className="gc-flow-node__num">{n.num}</span>
-                <button type="button" className="gc-icon-btn gc-flow-node__gear" onClick={() => setOpen(n.id)} aria-label={`Settings: ${n.name}`} title="Step settings">⚙</button>
+                <button type="button" className="gc-icon-btn gc-flow-node__gear" onClick={() => openStep(n.id)} aria-label={`Settings: ${n.name}`} title="Step settings">⚙</button>
               </div>
               <div className="gc-flow-node__name">{n.name}</div>
               <div className="gc-flow-node__status" title={n.about}>{n.about}</div>
@@ -93,8 +97,10 @@ export function AdminWorkflowPage() {
       {openNode && (
         <Modal title={`${openNode.num}. ${openNode.name}`} onClose={() => setOpen(null)} wide={!!openNode.wide}>
           <div className="gc-stack">
-            <p className="gc-muted" style={{ margin: 0 }}>{openNode.about}</p>
-            <EmptyState>No admin settings yet.</EmptyState>
+            <Tabs tabs={STEP_TABS} active={tab} onChange={setTab} />
+            {tab === 'Description' && <p className="gc-muted" style={{ margin: 0 }}>{openNode.about}</p>}
+            {tab === 'Settings' && <EmptyState>No settings yet.</EmptyState>}
+            {tab === 'Scripts' && <EmptyState>No scripts yet.</EmptyState>}
           </div>
         </Modal>
       )}
