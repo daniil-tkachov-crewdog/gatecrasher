@@ -29,6 +29,9 @@ Rules:
 Return only JSON, no other text, no citations:
 {"companies": [{"name": "Company", "domain": "company.com"}]}`
 
+/** Models offered in Admin → Workflow → Web search (OpenAI, support web search + JSON output). */
+export const WEB_SEARCH_MODELS: string[] = ['gpt-5', 'gpt-5-mini', 'gpt-5-nano', 'gpt-4.1', 'gpt-4.1-mini', 'gpt-4o', 'gpt-4o-mini', 'o3', 'o4-mini']
+
 /** Website scan: links whose path contains any of these words are removed (legal, log-in, account pages). */
 export const DEFAULT_LINK_REMOVAL_WORDS: string[] = [
   'terms', 'privacy', 'cookie', 'legal', 'gdpr', 'ccpa', 'disclaimer', 'imprint', 'impressum', 'accessibility',

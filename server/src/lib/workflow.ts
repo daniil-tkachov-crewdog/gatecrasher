@@ -80,9 +80,9 @@ async function loadSettings(db: SupabaseClient, userId: string): Promise<Workflo
   ]);
   // A Dashboard field is used only when both the admin (Admin → Workflow) and the user have it ticked.
   const entryData = Object.fromEntries(Object.entries(userEntryData).map(([k, on]) => [k, on && adminEntryData[k as keyof typeof adminEntryData]])) as typeof userEntryData;
-  // Admin → Workflow → Web search: its companies prompt and web search tick box are used in every run.
+  // Admin → Workflow → Web search: its companies prompt, model (if chosen) and web search tick box are used in every run.
   const texts = { ...userTexts, jobSourcesPrompt: webSearch.companiesPrompt };
-  const aiOptions = { ...userAiOptions, jobSourcesPrompt: { ...userAiOptions.jobSourcesPrompt, webSearch: webSearch.webSearch } };
+  const aiOptions = { ...userAiOptions, jobSourcesPrompt: { model: webSearch.model || userAiOptions.jobSourcesPrompt.model, webSearch: webSearch.webSearch } };
   return { source: jobSource.source, entryData, linkRemovalWords: webSearch.removalWords, candidateData, pdfCv, filter, texts, aiOptions, cvProfile, application };
 }
 

@@ -202,15 +202,18 @@ async function crawlCompany(ctx: WorkflowContext, company: SourceCompany, groups
     let finalUrl = url;
     try {
       const res = await getPage(url, ctx.signal, NETWORK_SAFETY_MS);
-      if (res.type && !/html|xml/i.test(res.type)) continue;
-      html = res.html;
-      text = pageText(html);
-      links = hrefsOf(html);
+      // Not an HTML page (JSON, script…): nothing to read here, the browser tab loads it live below.
+      if (!res.type || /html|xml/i.test(res.type)) {
+        html = res.html;
+        text = pageText(html);
+        links = hrefsOf(html);
+      }
     } catch (err) {
       if (ctx.signal.aborted) break;
       failed.push(`${url} — ${errText(err)}`);
     }
-    // Page built by JavaScript (or blocked for plain GET): read it in the browser tab.
+    // Plain download failed, was not HTML, or the page is built by JavaScript: load it live in the app's Browser tab
+    // (the run's tab the user watches) and scrape it there.
     if (text.length < JS_PAGE_TEXT_CHARS || links.length < JS_PAGE_LINKS) {
       browserPages++;
       try {

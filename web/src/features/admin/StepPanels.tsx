@@ -1,7 +1,8 @@
 // Admin workflow step pop-up panels: Settings (tick list of fields) and Scripts (view, edit, approve, save).
 import { useEffect, useState } from 'react';
 import { Button, EmptyState, Modal } from '@gatecrasher/design';
-import { WEB_SEARCH_PROMPT_PLACEHOLDERS, type WebSearchStepSettings } from '@gatecrasher/scripts/contracts';
+import { WEB_SEARCH_MODELS, WEB_SEARCH_PROMPT_PLACEHOLDERS, type WebSearchStepSettings } from '@gatecrasher/scripts/contracts';
+import { ModelSelect } from '../settings/components/common';
 import { adminApi, type StepScript } from './adminApi';
 
 const errText = (e: unknown) => (e instanceof Error ? e.message : 'Something went wrong');
@@ -106,6 +107,7 @@ export function WebSearchSettings() {
         </ul>
         <p className="gc-muted" style={{ margin: 0, fontSize: 12 }}>An unused or empty field becomes "any".</p>
       </div>
+      <ModelSelect value={value.model} onChange={(model) => setValue({ ...value, model })} models={WEB_SEARCH_MODELS} defaultModel="" />
       <ul className="admin-ticks">
         <li>
           <label>

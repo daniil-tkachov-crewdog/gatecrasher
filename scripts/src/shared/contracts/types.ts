@@ -52,6 +52,8 @@ export type EntryDataSettings = Record<EntryField, boolean>
 export interface WebSearchStepSettings {
   /** AI prompt that finds the companies and their websites. {X} placeholders come from the entry data. */
   companiesPrompt: string
+  /** OpenAI model for this call; '' = each user's AI connector model. */
+  model: string
   /** Lets the AI use web search for this call. */
   webSearch: boolean
   /** Website scan: a link is removed when its path contains any of these words. */

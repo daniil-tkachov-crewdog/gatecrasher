@@ -24,7 +24,7 @@ const repoRoot = fileURLToPath(new URL('../../../', import.meta.url));
 export const allEntryFieldsOn = (): EntryDataSettings =>
   Object.fromEntries(ENTRY_FIELD_OPTIONS.map((o) => [o.value, true])) as EntryDataSettings;
 
-export const defaultWebSearchSettings = (): WebSearchStepSettings => ({ companiesPrompt: WEB_SEARCH_COMPANIES_PROMPT_TEMPLATE, webSearch: true, removalWords: [...DEFAULT_LINK_REMOVAL_WORDS] });
+export const defaultWebSearchSettings = (): WebSearchStepSettings => ({ companiesPrompt: WEB_SEARCH_COMPANIES_PROMPT_TEMPLATE, model: '', webSearch: true, removalWords: [...DEFAULT_LINK_REMOVAL_WORDS] });
 
 /** Default settings of each step. */
 const DEFAULTS: Record<AdminStep, () => unknown> = { entry: allEntryFieldsOn, webSearch: defaultWebSearchSettings };
@@ -40,7 +40,8 @@ function cleanSettings(step: AdminStep, value: unknown): unknown {
     const words = Array.isArray(v.removalWords)
       ? [...new Set(v.removalWords.filter((w): w is string => typeof w === 'string').map((w) => w.trim().toLowerCase()).filter(Boolean))]
       : [...DEFAULT_LINK_REMOVAL_WORDS];
-    return { companiesPrompt: prompt, webSearch: v.webSearch !== false, removalWords: words } satisfies WebSearchStepSettings;
+    const model = typeof v.model === 'string' ? v.model.trim() : '';
+    return { companiesPrompt: prompt, model, webSearch: v.webSearch !== false, removalWords: words } satisfies WebSearchStepSettings;
   }
   return value;
 }
