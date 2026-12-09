@@ -42,7 +42,7 @@ export function AiConnectorsSettings() {
 
   return (
     <>
-      <PageHeader title="AI connectors" description="Your OpenAI API key is used for every AI task in the app." actions={<Link to=".." className="gc-btn"><Icon name="back" />Back</Link>} />
+      <PageHeader title="AI connectors" description="Your OpenAI API key is used for every AI task in the app." actions={<Link to=".." relative="path" className="gc-btn"><Icon name="back" />Back</Link>} />
       <Card
         title="OpenAI"
         actions={info && <StatusDot status={busy === 'check' ? 'checking' : info.status} title={info.message} />}

@@ -157,7 +157,7 @@ export function WorkflowSettings() {
     api.settings.email().then((i) => setMailbox(i.hasPassword ? i.email : ''), () => undefined);
   }, []);
 
-  const header = <PageHeader title="Workflow" description="How the app finds jobs, generates CVs and applies." actions={<Link to=".." className="gc-btn"><Icon name="back" />Back</Link>} />;
+  const header = <PageHeader title="Workflow" description="How the app finds jobs, generates CVs and applies." actions={<Link to=".." relative="path" className="gc-btn"><Icon name="back" />Back</Link>} />;
   if (!settings) return <>{header}<EmptyState>{error ?? 'Loading…'}</EmptyState></>;
 
   const s = settings;

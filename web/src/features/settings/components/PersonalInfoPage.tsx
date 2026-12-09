@@ -47,7 +47,7 @@ export function PersonalInfoPage() {
 
   return (
     <>
-      <PageHeader title="Personal Information" description="Answers to personal questions in application forms." actions={<Link to=".." className="gc-btn"><Icon name="back" />Back</Link>} />
+      <PageHeader title="Personal Information" description="Answers to personal questions in application forms." actions={<Link to=".." relative="path" className="gc-btn"><Icon name="back" />Back</Link>} />
       <div className="gc-stack" style={{ gap: 20 }}>
         <div className="gc-callout">
           Many companies ask these (frankly ridiculous) personal questions in their application forms. That's the only reason we ask you to fill them in

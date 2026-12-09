@@ -67,7 +67,7 @@ export function EmailConnectorSettings() {
       <PageHeader
         title="Email Connector"
         description="Mailbox used for verification emails, such as verification codes."
-        actions={<Link to=".." className="gc-btn"><Icon name="back" />Back</Link>}
+        actions={<Link to=".." relative="path" className="gc-btn"><Icon name="back" />Back</Link>}
       />
       <div className="gc-stack" style={{ gap: 24 }}>
         <Card title="Mailbox" actions={<StatusDot status={busy === 'save' || syncing ? 'checking' : info?.status ?? 'missing'} title={info?.message} />}>

@@ -62,7 +62,7 @@ export function StoragePage() {
       <PageHeader
         title="Storage"
         description="Workflow reports and website accounts."
-        actions={<><Button onClick={load}>Refresh</Button><Link to=".." className="gc-btn"><Icon name="back" />Back</Link></>}
+        actions={<><Button onClick={load}>Refresh</Button><Link to=".." relative="path" className="gc-btn"><Icon name="back" />Back</Link></>}
       />
       <div className="gc-row" style={{ gap: 8, marginBottom: 16 }}>
         {folders.map((f) => (
