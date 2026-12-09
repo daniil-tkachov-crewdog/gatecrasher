@@ -6,6 +6,12 @@ import { config } from '../config.js';
 
 const TOKEN_TTL_MS = 12 * 60 * 60 * 1000;
 
+// Login lockout: every 3 failed attempts in a row block the login for 15 min, then 1 h, then 3 h (and 3 h from then on).
+// A successful login resets it. Kept in memory, so a server restart also resets it.
+const MAX_FAILS = 3;
+const BLOCKS_MS = [15 * 60 * 1000, 60 * 60 * 1000, 3 * 60 * 60 * 1000];
+const lockout = { fails: 0, blocks: 0, blockedUntil: 0 };
+
 const configured = () => Boolean(config.adminUsername && config.adminPassword);
 
 /** Signing key: changes when the admin password changes, so old tokens stop working. */
@@ -36,6 +42,12 @@ function verifyToken(token: string): boolean {
   }
 }
 
+function blockedError() {
+  const mins = Math.ceil((lockout.blockedUntil - Date.now()) / 60000);
+  const wait = mins >= 60 ? `${Math.floor(mins / 60)} h${mins % 60 ? ` ${mins % 60} min` : ''}` : `${mins} min`;
+  return { error: `Too many failed attempts. Login is blocked, try again in ${wait}.`, blockedUntil: lockout.blockedUntil };
+}
+
 export const adminRoutes: FastifyPluginAsync = async (app) => {
   const requireAdmin = async (req: FastifyRequest, reply: FastifyReply) => {
     if (!configured()) return void reply.code(503).send({ error: 'Admin login is not configured' });
@@ -47,12 +59,21 @@ export const adminRoutes: FastifyPluginAsync = async (app) => {
     '/login',
     async (req, reply) => {
       if (!configured()) return reply.code(503).send({ error: 'Admin login is not configured' });
+      if (lockout.blockedUntil > Date.now()) return reply.code(429).send(blockedError());
       const { username = '', password = '' } = req.body ?? {};
       const ok = safeEqual(username, config.adminUsername) && safeEqual(password, config.adminPassword);
       if (!ok) {
         await new Promise((r) => setTimeout(r, 800)); // slows down guessing
-        return reply.code(401).send({ error: 'Wrong username or password' });
+        if (++lockout.fails >= MAX_FAILS) {
+          lockout.blockedUntil = Date.now() + BLOCKS_MS[Math.min(lockout.blocks, BLOCKS_MS.length - 1)]!;
+          lockout.blocks++;
+          lockout.fails = 0;
+          return reply.code(429).send(blockedError());
+        }
+        const left = MAX_FAILS - lockout.fails;
+        return reply.code(401).send({ error: `Wrong username or password. ${left} attempt${left === 1 ? '' : 's'} left.` });
       }
+      Object.assign(lockout, { fails: 0, blocks: 0, blockedUntil: 0 });
       return issueToken();
     },
   );
