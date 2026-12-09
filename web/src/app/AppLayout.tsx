@@ -1,6 +1,21 @@
 import { NavLink, Outlet, Link } from 'react-router-dom';
 import { Button, Icon, type IconName } from '@gatecrasher/design';
 import { signOut, useAuth } from '../features/auth/AuthProvider';
+import { useAccount } from '../features/account/accountStore';
+
+/** Tokens left; turns red at 15 or fewer. */
+const LOW_TOKENS = 15;
+
+function TokenCounter() {
+  const { account } = useAccount();
+  if (!account) return null;
+  const low = account.tokens <= LOW_TOKENS;
+  return (
+    <Link to="account" className={`token-counter${low ? ' token-counter--low' : ''}`} title="Tokens left">
+      {account.tokens} {account.tokens === 1 ? 'token' : 'tokens'}
+    </Link>
+  );
+}
 
 const NAV: readonly (readonly [string, string, IconName])[] = [
   ['dashboard', 'Dashboard', 'dashboard'],
@@ -31,7 +46,7 @@ export function AppLayout() {
           <Button variant="ghost" className="app-signout" onClick={() => void signOut()}>Sign out</Button>
         </div>
       </aside>
-      <main className="app-main"><div className="app-main__inner"><Outlet /></div></main>
+      <main className="app-main"><TokenCounter /><div className="app-main__inner"><Outlet /></div></main>
     </div>
   );
 }

@@ -12,7 +12,14 @@
 .nav-link { display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 0 12px; border-radius: var(--r-md); color: var(--muted); font-weight: 500; transition: background .15s, color .15s; }
 .nav-link:hover { background: var(--surface-2); color: var(--text); }
 .nav-link--active { background: var(--surface-2); color: var(--text); }
-.app-main { flex: 1; min-width: 0; padding: 40px 48px 64px; }
+.app-main { position: relative; flex: 1; min-width: 0; padding: 40px 48px 64px; }
+.token-counter { position: absolute; top: 12px; right: 16px; z-index: 5; padding: 4px 12px; border: 1px solid var(--border); border-radius: 999px;
+  background: var(--bg); color: var(--text); font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.token-counter--low { color: var(--danger); border-color: color-mix(in srgb, var(--danger) 40%, transparent); }
+.account-field { display: flex; align-items: flex-end; gap: 12px; }
+.account-field > :first-child { flex: 1; min-width: 0; }
+.account-plan__name { font-size: 20px; font-weight: 600; letter-spacing: -.01em; }
+.account-danger { padding-top: 8px; }
 .app-main__inner { max-width: 880px; margin: 0 auto; }
 
 /* Landing */
@@ -111,7 +118,7 @@
   .nav-link { flex: 1; min-width: 0; flex-direction: column; justify-content: center; gap: 2px; min-height: 52px; padding: 0 2px; font-size: 11px; }
   .nav-link span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .nav-link--active, .nav-link:hover { background: none; }
-  .app-main { flex: 1; padding: 20px 16px 28px; }
+  .app-main { flex: 1; padding: 48px 16px 28px; }
   .landing { padding: 0 16px; }
   .landing-hero { padding: 64px 0 48px; }
   .landing-hero h1 { font-size: 38px; }

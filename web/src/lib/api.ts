@@ -53,6 +53,17 @@ const get = <T>(path: string) => apiFetch<T>(path);
 const post = <T>(path: string, body?: unknown) => apiFetch<T>(path, { method: 'POST', body: JSON.stringify(body ?? {}) });
 const put = <T>(path: string, body: unknown) => apiFetch<T>(path, { method: 'PUT', body: JSON.stringify(body) });
 
+export interface AccountOverview {
+  name: string;
+  email: string;
+  /** Placeholder until billing is wired up. */
+  plan: 'free' | 'pro' | 'custom';
+  tokens: number;
+  /** ISO time the 1-month pause ends, or null when not paused. */
+  pausedUntil: string | null;
+  stats: { workflows: number; submitted: number; unsuccessful: number; errors: number };
+}
+
 export interface Me {
   id: string;
   email: string;
@@ -101,6 +112,10 @@ export const api = {
     disconnectEmail: () => del<EmailConnectorInfo>('/settings/email'),
   },
   account: {
+    overview: () => get<AccountOverview>('/account/overview'),
+    saveName: (name: string) => put<{ name: string }>('/account/name', { name }),
+    pauseSubscription: () => post<{ pausedUntil: string }>('/account/subscription/pause'),
+    deleteAccount: () => del<{ deleted: true }>('/account'),
     personalInfo: () => get<PersonalInfo>('/account/personal-info'),
     savePersonalInfo: (info: PersonalInfo) => put<PersonalInfo>('/account/personal-info', info),
     cvs: () => get<CvFile[]>('/account/storage/cvs'),

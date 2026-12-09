@@ -106,9 +106,16 @@ async function saveReport(db: SupabaseClient, userId: string, r: UserRun, report
 
 async function finishRun(db: SupabaseClient, r: UserRun, outcome: ReportOutcome, summary: string | null): Promise<void> {
   if (!r.runId) return;
+  const stats = r.report?.build(outcome).stats;
   await db
     .from('workflow_runs')
-    .update({ status: outcome, summary, finished_at: new Date().toISOString() })
+    .update({
+      status: outcome,
+      summary,
+      finished_at: new Date().toISOString(),
+      applications_submitted: stats?.submitted ?? 0,
+      applications_unsuccessful: stats?.unsuccessful ?? 0,
+    })
     .eq('id', r.runId)
     .then(() => undefined, () => undefined);
 }

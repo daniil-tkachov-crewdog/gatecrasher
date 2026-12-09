@@ -15,6 +15,7 @@ import { CvPage } from '../features/cv/CvPage';
 import { CvCreationPage } from '../features/cv/CvCreationPage';
 import { DatabasePage } from '../features/database/DatabasePage';
 import { AccountPage } from '../features/account/AccountPage';
+import { ChangePasswordPage } from '../features/account/ChangePasswordPage';
 import { PersonalInfoPage } from '../features/settings/components/PersonalInfoPage';
 import { StoragePage } from '../features/settings/components/StoragePage';
 import { SettingsPage } from '../features/settings/SettingsPage';
@@ -44,6 +45,7 @@ export const router = createBrowserRouter([
       { path: 'cv/creation', element: <CvCreationPage /> },
       { path: 'database', element: <DatabasePage /> },
       { path: 'account', element: <AccountPage /> },
+      { path: 'account/password', element: <ChangePasswordPage /> },
       { path: 'settings/personal', element: <PersonalInfoPage /> },
       { path: 'settings/storage', element: <StoragePage /> },
       { path: 'settings', element: <SettingsPage /> },
