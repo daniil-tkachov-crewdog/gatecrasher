@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
-import { Card, EmptyState, PageHeader, Stat, Table } from '@gatecrasher/design';
-import { adminApi, type AdminUser } from './adminApi';
+import { Card, EmptyState, PageHeader, Stat } from '@gatecrasher/design';
+import { adminApi, type AdminUser, type UserPlan } from './adminApi';
 
 function useUsers() {
   const [users, setUsers] = useState<AdminUser[] | null>(null);
@@ -31,20 +31,33 @@ export function AdminDashboardPage() {
   );
 }
 
+const PLAN_LABEL: Record<UserPlan, string> = { freemium: 'Freemium', pro: 'Pro', custom: 'Custom tokens' };
+
 export function AdminUsersPage() {
   const { users, error } = useUsers();
   return (
     <div className="gc-stack">
       <PageHeader title="Users" description={users ? `${users.length} registered users.` : 'All registered users.'} />
       {error && <p className="gc-alert gc-alert--danger">{error}</p>}
-      <Card>
-        {!users ? <EmptyState>Loading…</EmptyState> : users.length === 0 ? <EmptyState>No users yet.</EmptyState> : (
-          <Table
-            columns={['Email', 'Name', 'Signed up', 'Last sign-in', 'Confirmed']}
-            rows={users.map((u) => [u.email, u.name || '—', fmt(u.createdAt), fmt(u.lastSignInAt), u.confirmed ? 'Yes' : 'No'])}
-          />
-        )}
-      </Card>
+      {!users ? <Card><EmptyState>Loading…</EmptyState></Card> : users.length === 0 ? <Card><EmptyState>No users yet.</EmptyState></Card> : (
+        <div className="admin-grid">
+          <table>
+            <thead>
+              <tr><th>Email</th><th>Name</th><th>Status</th><th>Created</th></tr>
+            </thead>
+            <tbody>
+              {users.map((u) => (
+                <tr key={u.id}>
+                  <td title={u.email}>{u.email}</td>
+                  <td title={u.name}>{u.name || <span className="admin-grid__null">NULL</span>}</td>
+                  <td><span className={`admin-plan admin-plan--${u.plan}`}>{PLAN_LABEL[u.plan]}</span></td>
+                  <td title={u.createdAt}>{fmt(u.createdAt)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
     </div>
   );
 }

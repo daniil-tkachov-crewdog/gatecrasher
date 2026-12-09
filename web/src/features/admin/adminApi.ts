@@ -24,8 +24,11 @@ async function call<T>(path: string, init: RequestInit = {}): Promise<T> {
   return body as T;
 }
 
+export type UserPlan = 'freemium' | 'pro' | 'custom';
+
 export interface AdminUser {
   id: string;
+  plan: UserPlan;
   email: string;
   name: string;
   createdAt: string;

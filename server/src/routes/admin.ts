@@ -91,6 +91,7 @@ export const adminRoutes: FastifyPluginAsync = async (app) => {
           id: u.id,
           email: u.email ?? '',
           name: (u.user_metadata?.full_name as string | undefined) ?? '',
+          plan: planOf(u.app_metadata?.plan),
           createdAt: u.created_at,
           lastSignInAt: u.last_sign_in_at ?? null,
           confirmed: Boolean(u.email_confirmed_at),
@@ -102,8 +103,13 @@ export const adminRoutes: FastifyPluginAsync = async (app) => {
   });
 };
 
+/** Account status, kept in the user's Supabase app_metadata.plan (server-set only). Missing = freemium. */
+export type UserPlan = 'freemium' | 'pro' | 'custom';
+const planOf = (v: unknown): UserPlan => (v === 'pro' || v === 'custom' ? v : 'freemium');
+
 export interface AdminUser {
   id: string;
+  plan: UserPlan;
   email: string;
   name: string;
   createdAt: string;
