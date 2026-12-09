@@ -1,10 +1,8 @@
-// Account tab: menu of sections (Personal Information, Storage); each opens on its own route.
+// Account tab: menu of sections; each opens on its own route.
 import { Link } from 'react-router-dom';
 import { Icon, PageHeader } from '@gatecrasher/design';
 
-const MENU = [
-  { to: 'personal', label: 'Personal Information', description: 'Answers to personal questions in application forms.' },
-  { to: 'storage', label: 'Storage', description: 'Workflow reports and website accounts.' },
+const MENU: { to: string; label: string; description: string }[] = [
 ];
 
 export function AccountPage() {

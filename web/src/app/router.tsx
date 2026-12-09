@@ -15,8 +15,8 @@ import { CvPage } from '../features/cv/CvPage';
 import { CvCreationPage } from '../features/cv/CvCreationPage';
 import { DatabasePage } from '../features/database/DatabasePage';
 import { AccountPage } from '../features/account/AccountPage';
-import { PersonalInfoPage } from '../features/account/components/PersonalInfoPage';
-import { StoragePage } from '../features/account/components/StoragePage';
+import { PersonalInfoPage } from '../features/settings/components/PersonalInfoPage';
+import { StoragePage } from '../features/settings/components/StoragePage';
 import { SettingsPage } from '../features/settings/SettingsPage';
 import { WorkflowSettings } from '../features/settings/components/WorkflowSettings';
 import { AiConnectorsSettings } from '../features/settings/components/AiConnectorsSettings';
@@ -45,8 +45,8 @@ export const router = createBrowserRouter([
       { path: 'cv/creation', element: <CvCreationPage /> },
       { path: 'database', element: <DatabasePage /> },
       { path: 'account', element: <AccountPage /> },
-      { path: 'account/personal', element: <PersonalInfoPage /> },
-      { path: 'account/storage', element: <StoragePage /> },
+      { path: 'settings/personal', element: <PersonalInfoPage /> },
+      { path: 'settings/storage', element: <StoragePage /> },
       { path: 'settings', element: <SettingsPage /> },
       { path: 'settings/workflow', element: <WorkflowSettings /> },
       { path: 'settings/ai', element: <AiConnectorsSettings /> },
