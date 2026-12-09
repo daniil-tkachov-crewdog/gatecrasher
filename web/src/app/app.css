@@ -35,7 +35,6 @@
 .pricing-hero { padding: 56px 0 40px; text-align: center; }
 .pricing-hero h1 { font-size: 52px; font-weight: 600; letter-spacing: -.04em; line-height: 1.05; }
 .pricing-hero p { color: var(--muted); font-size: 18px; margin: 16px 0 0; }
-.pricing-toggle { display: inline-flex; gap: 8px; margin-top: 28px; }
 .pricing-plans { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr)); gap: 16px; align-items: stretch; }
 .pricing-plan { display: flex; flex-direction: column; padding: 28px; }
 .pricing-plan--featured { border-color: var(--text); box-shadow: var(--shadow); }
@@ -50,6 +49,9 @@
 .pricing-plan__features { list-style: none; margin: 24px 0 0; padding: 20px 0 0; border-top: 1px solid var(--border); display: flex; flex-direction: column; gap: 10px; }
 .pricing-plan__features li { position: relative; padding-left: 24px; font-size: 15px; }
 .pricing-plan__features li::before { content: '✓'; position: absolute; left: 0; color: var(--success); font-weight: 600; }
+.pricing-tokens { display: flex; flex-direction: column; gap: 6px; font-size: 14px; font-weight: 500; }
+.pricing-quick { display: flex; flex-wrap: wrap; gap: 6px; margin: 12px 0 16px; }
+.pricing-tokens__error { margin: -8px 0 12px; }
 .pricing-note { margin-top: 20px; text-align: center; }
 .landing-header__nav { display: flex; align-items: center; gap: 4px; }
 
