@@ -1,16 +1,15 @@
 // "Database Search" branch: no AI. Step 2 "Get the Database data" — the stored links of every non-frozen Database
 // entry of the "Where to look" type. Step 3 "Filter out unsuitable jobs" — GETs each link and keeps it only if the
 // page matches the Dashboard criteria (script). Step 4 "Verify the job is live" — opens each kept page in the
-// browser; kept only if it loads with no error. Ported from Job Spammer steps/databaseSearch.ts.
+// browser; kept only if it loads with no error and has an apply form, Apply button or apply email (verify-job.ts). Ported from Job Spammer steps/databaseSearch.ts.
 import { JOB_SOURCE_OPTIONS, jobSourceWords, type DbEntry } from '../../shared/contracts';
 import type { JobAdvert, WorkflowContext } from '../../pipeline/types';
-import { navigate } from './browser-page';
+import { verifyJobs } from './verify-job';
 import type { EntryLists } from './entry-data';
 import { FILE_RE, JUNK_URL_RE, errText, getPage, jobPostingOf, pageText, pageTitleOf, pool, titleMatcher } from './page-utils';
 
 const GET_TIMEOUT_MS = 20_000;
 const GET_CONCURRENCY = 6;
-const VERIFY_TIMEOUT_MS = 45_000;
 
 const SENIORITY_WORDS: Record<string, RegExp> = {
   'Trainee program': /\b(trainee|intern(ship)?|apprentice|graduate)\b/i,
@@ -152,23 +151,9 @@ export async function runDatabaseSearch(ctx: WorkflowContext, lists: EntryLists)
 
   // ---- Step 4: Verify the job is live ----
   if (!(await ctx.checkpoint())) return null;
-  const step4 = await ctx.log.task('system', 'Step 4: Verify the job is live', `${kept.length} pages`);
-  const live: PageInfo[] = [];
-  for (const page of kept) {
-    if (!(await ctx.checkpoint())) return null;
-    try {
-      const code = await navigate(await ctx.page(), page.url, VERIFY_TIMEOUT_MS);
-      if (code >= 400) {
-        await ctx.log.add('data', `Not live (HTTP ${code}): ${page.title || page.url}`, page.url);
-        continue;
-      }
-      live.push(page);
-      await ctx.log.add('data', `Live: ${page.title || page.url} — ${page.entry.name}`, page.url);
-    } catch (err) {
-      if (ctx.signal.aborted) return null;
-      await ctx.log.add('data', `Not live (${errText(err)}): ${page.title || page.url}`, page.url);
-    }
-  }
-  await step4.end('done', { details: `${live.length} of ${kept.length} job adverts are live` });
-  return live.map((p) => ({ url: p.url, company: p.entry.name, title: p.title, location: p.location }));
+  const step4 = await ctx.log.task('system', 'Step 4: Job verification', `${kept.length} pages — live and a way to apply`);
+  const live = await verifyJobs(ctx, kept.map((p) => ({ url: p.url, company: p.entry.name, title: p.title, location: p.location })));
+  if (!live) return null;
+  await step4.end('done', { details: `${live.length} of ${kept.length} job adverts are live with a way to apply` });
+  return live;
 }

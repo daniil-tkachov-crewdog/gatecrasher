@@ -25,10 +25,10 @@ const BOTTOM = 290;
 const NODES: NodeDef[] = [
   { id: 'entry', num: '1', name: 'Get the entry data', x: 40, y: MID, about: 'Takes the search criteria from the Dashboard fields.' },
   { id: 'webSearch', num: '2.1.1', name: 'Web search', x: 300, y: TOP, about: 'AI finds the companies; a script scans their websites for job pages.' },
-  { id: 'webVerify', num: '2.1.2', name: 'Job verification', x: 540, y: TOP, about: 'Opens each job advert in the Browser tab and keeps it only if the page loads with no errors.' },
+  { id: 'webVerify', num: '2.1.2', name: 'Job verification', x: 540, y: TOP, about: 'Opens each job advert in the Browser tab; keeps it only if it loads with no errors and has an apply form, Apply button or apply email.' },
   { id: 'dbSearch', num: '2.2.1', name: 'Database search', x: 300, y: BOTTOM, about: 'Uses the stored job links of every non-frozen Database entry.' },
   { id: 'dbFilter', num: '2.2.2', name: 'Filter out unsuitable jobs', x: 540, y: BOTTOM, about: 'Script only, no AI: keeps a page only if it matches the job title, location, seniority and job type.' },
-  { id: 'dbVerify', num: '2.2.3', name: 'Job verification', x: 780, y: BOTTOM, about: 'Opens each job advert in the Browser tab and keeps it only if the page loads with no errors.' },
+  { id: 'dbVerify', num: '2.2.3', name: 'Job verification', x: 780, y: BOTTOM, about: 'Opens each job advert in the Browser tab; keeps it only if it loads with no errors and has an apply form, Apply button or apply email.' },
   { id: 'cv', num: '3', name: 'CV generation', x: 1040, y: MID, wide: true, about: "Gets the candidate's data, customises the CV with AI and makes the PDF CV." },
   { id: 'account', num: '4', name: 'Create an account', x: 1280, y: MID, about: 'Creates an account on the job site, only behind a sign-up wall.' },
   { id: 'form', num: '5', name: 'Fill the application form', x: 1520, y: MID, wide: true, about: 'Fills the application form with AI.' },

@@ -16,6 +16,7 @@ import { purgeExpiredCvs } from '../cv/functions/purge-cvs';
 import { getEntryData, type EntryLists, type EntryValues } from '../job-search/functions/entry-data';
 import { identifyJobSources } from '../job-search/functions/identify-job-sources';
 import { crawlCompanySites } from '../job-search/functions/site-crawl';
+import { verifyJobs } from '../job-search/functions/verify-job';
 import { filterJobAdverts } from '../job-search/functions/scripted-filter';
 import { verifyJobAdverts } from '../job-search/functions/scripted-verify';
 import { runDatabaseSearch } from '../job-search/functions/database-search';
@@ -89,7 +90,14 @@ async function runAiSearch(ctx: WorkflowContext, values: EntryValues, lists: Ent
 
   if (!(await ctx.checkpoint())) return null;
   const seen = new Set<string>();
-  const jobs: JobAdvert[] = results.flatMap((r) => r.jobs.filter((j) => !seen.has(j.url) && seen.add(j.url)));
+  const found: JobAdvert[] = results.flatMap((r) => r.jobs.filter((j) => !seen.has(j.url) && seen.add(j.url)));
+
+  // Job verification: live, with an apply form, Apply button or apply email.
+  const step4 = await ctx.log.task('system', 'Step 4: Job verification', `${found.length} pages — live and a way to apply`);
+  const jobs = await verifyJobs(ctx, found);
+  if (!jobs) return null;
+  await step4.end('done', { details: `${jobs.length} of ${found.length} job pages are live with a way to apply` });
+  if (!(await ctx.checkpoint())) return null;
   await save(ctx, jobs);
   return jobs;
 }
