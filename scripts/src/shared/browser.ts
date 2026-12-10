@@ -15,7 +15,8 @@ export const LOW_MEMORY_ARGS = [
   '--mute-audio',
   '--no-first-run',
   '--renderer-process-limit=2',
-  '--disable-features=site-per-process,IsolateOrigins,Translate,MediaRouter,OptimizationHints',
+  // HttpsUpgrades: plain-http sites open as they are (no hidden https retry that interrupts the page load).
+  '--disable-features=site-per-process,IsolateOrigins,Translate,MediaRouter,OptimizationHints,HttpsUpgrades,HttpsFirstBalancedModeAutoEnable',
   '--disable-site-isolation-trials',
   '--js-flags=--max-old-space-size=160',
   '--disk-cache-size=1',

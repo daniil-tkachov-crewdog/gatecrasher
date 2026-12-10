@@ -2,7 +2,7 @@
 // the start / pause / stop queue lives in the server). Steps follow Admin → Workflow:
 // 1 "Get the entry data", then the Job Search stage by the Dashboard "Job Search Process":
 // - Web search: 2.1.1 "Web search" — Where to look = Companies / Recruitment agencies: AI finds them (name + domain),
-//   a script scans their websites; Where to look = Job boards: the admin's job boards are searched. 2.1.2 "Job
+//   then the browser opens their websites and the AI picks the links to their job adverts; Where to look = Job boards: the admin's job boards are searched. 2.1.2 "Job
 //   verification", then the found adverts are saved.
 // - Database search: 2.2.1 "Database search" (stored links), 2.2.2 "Filter out unsuitable jobs", 2.2.3 "Job verification".
 // Both branches end with "Choose the jobs to apply to" when the Dashboard says "Let me choose". Then for each job
@@ -15,7 +15,7 @@ import { applyToJob } from '../application/functions/apply-to-job';
 import { purgeExpiredCvs } from '../cv/functions/purge-cvs';
 import { getEntryData, type EntryLists, type EntryValues } from '../job-search/functions/entry-data';
 import { identifyJobSources } from '../job-search/functions/identify-job-sources';
-import { crawlCompanySites } from '../job-search/functions/site-crawl';
+import { searchCompanySites } from '../job-search/functions/website-search';
 import { searchJobBoards } from '../job-search/functions/board-search';
 import { verifyJobs } from '../job-search/functions/verify-job';
 import { runDatabaseSearch } from '../job-search/functions/database-search';
@@ -56,7 +56,7 @@ async function save(ctx: WorkflowContext, jobs: JobAdvert[]): Promise<void> {
   }
 }
 
-/** 2.1.1 with Where to look = Companies / Recruitment agencies: AI finds them, a script scans their websites. */
+/** 2.1.1 with Where to look = Companies / Recruitment agencies: AI finds them, then browses their websites to the job adverts. */
 async function findOnWebsites(ctx: WorkflowContext, values: EntryValues, lists: EntryLists, report: ReportBuilder): Promise<JobAdvert[] | null> {
   const w = jobSourceWords(ctx.settings.source);
   const stepName = ctx.settings.source === 'agencies' ? 'Identify recruitment agencies' : 'Identify job sources';
@@ -72,8 +72,8 @@ async function findOnWebsites(ctx: WorkflowContext, values: EntryValues, lists: 
   report.companies(companies);
 
   if (!(await ctx.checkpoint())) return null;
-  const scan = await ctx.log.task('system', 'Step 2.1.1: Web search — scan the websites', `${companies.length} ${w.many} — every link on each website, keyword filter`);
-  const results = await crawlCompanySites(ctx, companies, lists, ctx.settings.webSearch.removalWords, (c, reason) => report.companyError(c.name, reason));
+  const scan = await ctx.log.task('system', 'Step 2.1.1: Web search — search the websites', `${companies.length} ${w.many} — the AI picks the links from the home page to the job adverts`);
+  const results = await searchCompanySites(ctx, companies, values, (c, reason) => report.companyError(c.name, reason));
   if (ctx.signal.aborted) return null;
   await scan.end();
   const total = results.reduce((n, r) => n + r.jobs.length, 0);

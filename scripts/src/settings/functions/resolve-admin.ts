@@ -72,6 +72,17 @@ const CLEANERS: { [K in AdminStep]: (v: unknown, d: AdminSettings[K]) => AdminSe
       agenciesPrompt: text(s.agenciesPrompt, d.agenciesPrompt),
       model: model(s.model),
       webSearch: s.webSearch !== false,
+      navigate: (() => {
+        const n = obj(s.navigate);
+        // Missing (settings saved before this step existed) or not a tick: the default (web search off).
+        return { ...aiPrompt(n, d.navigate), webSearch: typeof n.webSearch === 'boolean' || n.webSearch === null ? (n.webSearch as boolean | null) : d.navigate.webSearch };
+      })(),
+      maxSteps: int(s.maxSteps, d.maxSteps, 1, 60),
+      maxLinks: int(s.maxLinks, d.maxLinks, 20, 1000),
+      listPages: int(s.listPages, d.listPages, 1, 25),
+      useSearchField: bool(s.useSearchField, d.useSearchField),
+      searchFieldWords: words(s.searchFieldWords, d.searchFieldWords),
+      locationFieldWords: words(s.locationFieldWords, d.locationFieldWords),
       removalWords: words(s.removalWords, d.removalWords),
       boards: cleanBoards(s.boards, d.boards),
     };

@@ -25,7 +25,7 @@ const BOTTOM = 290;
 
 const NODES: NodeDef[] = [
   { id: 'entry', num: '1', name: 'Get the entry data', x: 40, y: MID, about: 'Takes the search criteria from the Dashboard fields.' },
-  { id: 'webSearch', num: '2.1.1', name: 'Web search', x: 300, y: TOP, wide: true, about: 'AI finds the companies or agencies and a script scans their websites, or the app searches the job boards.' },
+  { id: 'webSearch', num: '2.1.1', name: 'Web search', x: 300, y: TOP, wide: true, about: 'AI finds the companies or agencies, then browses their websites to the job adverts, or the app searches the job boards.' },
   { id: 'webVerify', num: '2.1.2', name: 'Job verification', x: 540, y: TOP, about: 'Keeps only live job adverts you can apply to, then the jobs to apply to are chosen.' },
   { id: 'dbSearch', num: '2.2.1', name: 'Database search', x: 300, y: BOTTOM, about: "Uses the stored job links of the user's non-frozen Database entries." },
   { id: 'dbFilter', num: '2.2.2', name: 'Filter out unsuitable jobs', x: 540, y: BOTTOM, about: 'Script only, no AI: keeps a page only if it matches the job title, location, seniority and job type.' },
@@ -70,7 +70,7 @@ const DESCRIPTIONS: Record<NodeId, string[]> = {
   webSearch: [
     'The first step of the Web search branch. What it does depends on the Dashboard "Where to look" option.',
     'Companies / Recruitment agencies — find them: one AI call per run. The prompt (Settings) is filled with the entry data. The answer is forced to a fixed JSON format: each name and domain, nothing else. With the Web search tick box on, the AI may search the web for this call. If the user named companies in the Dashboard "Company name" field, the AI finds those companies\' domains instead.',
-    'Companies / Recruitment agencies — scan the websites (script, no AI): one website after another. It starts from the home page, common careers pages and the sitemaps, reads every page (plain download, or the Browser tab for pages built by JavaScript, also clicking "Next" / "Load more") and collects every link on the domain and its subdomains. Duplicates, files and links containing a removal word are removed. A page is kept only if it contains the job title and at least one more entry data keyword.',
+    'Companies / Recruitment agencies — search the websites (browser + AI): one website after another, in the Browser tab. The browser opens the home page. If the page has the website\'s own job search field, the script types the job title (and the location) and presses Enter. The page\'s links (noise removed: other websites, files, removal words, pages already opened; "Next" / "Load more" followed) go to the AI with the page title and the start of its text. The AI answers which links are matching job adverts and which to open next; the browser opens the best one and keeps the others as fallbacks. It stops when the AI says it is done, no link is left, or the most pages per website (Settings) is reached. Links to the company\'s own area on a job platform (Greenhouse, Lever, Workday…) are followed; a home page that redirects to another domain makes that domain the company\'s site too.',
     'Job boards: each enabled board in Settings is searched with its results URL (the entry data is filled in). The app reads up to the board\'s number of result pages and keeps the links that look like job adverts and whose text matches the job title. A board marked "Needs login" asks the user to log in in the Browser tab first (they can skip it).',
     'What it passes on: the job advert links, to 2.1.2 Job verification.',
   ],

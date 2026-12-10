@@ -42,7 +42,24 @@ export interface WebSearchStepSettings {
   model: string
   /** Lets the AI use web search for this call. */
   webSearch: boolean
-  /** Website scan: a link is removed when its path contains any of these words. */
+  /**
+   * Website search: the AI is shown the links of each page the browser opens and picks the next one to click, from the
+   * company's home page to its job adverts. Placeholders: WEBSITE_NAVIGATE_PROMPT_PLACEHOLDERS.
+   */
+  navigate: AiPromptSettings
+  /** Most pages the AI may open on one company's website. */
+  maxSteps: number
+  /** Most links of one page sent to the AI (the rest are dropped). */
+  maxLinks: number
+  /** "Next" / "Load more" pages read on one page before its links go to the AI. */
+  listPages: number
+  /** Use the website's own job search field (job title, and location if it has a location field). */
+  useSearchField: boolean
+  /** A text field is a job search field when its placeholder / label / name contains one of these words. */
+  searchFieldWords: string[]
+  /** A text field is a location field when its placeholder / label / name contains one of these words. */
+  locationFieldWords: string[]
+  /** Noise: a link is not sent to the AI when its address contains any of these words. */
   removalWords: string[]
   /** Boards searched when "Where to look" is Job boards. */
   boards: JobBoard[]

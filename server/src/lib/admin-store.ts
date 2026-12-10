@@ -14,7 +14,7 @@ export const STEP_SCRIPTS: Record<AdminStep, string[]> = {
   entry: ['scripts/src/job-search/functions/entry-data.ts'],
   webSearch: [
     'scripts/src/job-search/functions/identify-job-sources.ts',
-    'scripts/src/job-search/functions/site-crawl.ts',
+    'scripts/src/job-search/functions/website-search.ts',
     'scripts/src/job-search/functions/board-search.ts',
     'scripts/src/job-search/functions/browser-page.ts',
     'scripts/src/job-search/functions/page-utils.ts',

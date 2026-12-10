@@ -15,6 +15,58 @@ Rules:
 Return only JSON, no other text, no citations:
 {"companies": [{"name": "Company", "domain": "company.com"}]}`
 
+/**
+ * Admin → Workflow → Web search: website search. Sent once per page the browser opens on a company's website. The answer
+ * is forced to {"pageIsAdvert", "adverts", "next", "done", "note"}.
+ */
+export const WEBSITE_NAVIGATE_PROMPT_TEMPLATE = `You are browsing the website of {COMPANY} to find its job adverts for this job:
+- Job title: {JOB_TITLE}
+- Location: {LOCATION}
+- Seniority level: {SENIORITY}
+- Job type: {JOB_TYPE}
+- Business sector: {SECTOR}
+
+Current page: {PAGE_URL}
+Page title: {PAGE_TITLE}
+Start of the page text:
+{PAGE_TEXT}
+
+Pages already opened:
+{VISITED}
+
+Links on this page (number. link text — address):
+{LINKS}
+
+Goal: reach the company's individual job advert pages that match the job, the fastest way. Usually: home page → careers / jobs / "Join us" / "Work with us" → open roles / vacancies list (or the company's page on a job platform such as Greenhouse, Lever, Workday) → the job advert.
+Answer:
+- "pageIsAdvert": true only if the current page itself is one job advert matching the job title (similar titles count).
+- "adverts": numbers of links that are individual job adverts matching the job title (similar titles count). Not lists, not categories.
+- "next": numbers of up to 5 links to open next, best first, most likely to lead to matching job adverts (a careers page, the open roles list, a jobs search results page, the next results page, a team or location filter that fits). Never links already opened.
+- "done": true when there is nothing better left to open (every matching advert found, or the company has no matching jobs).
+- "note": one short sentence on what this page is and why you chose these links.
+Use only the link numbers listed above.`
+
+/** Placeholders of the website search prompt. */
+export const WEBSITE_NAVIGATE_PROMPT_PLACEHOLDERS: { key: string; from: string }[] = [
+  { key: '{JOB_TITLE}', from: 'Dashboard job title of this run' },
+  { key: '{LOCATION}', from: 'Dashboard Location' },
+  { key: '{SENIORITY}', from: 'Dashboard Seniority level' },
+  { key: '{JOB_TYPE}', from: 'Dashboard Job type' },
+  { key: '{SECTOR}', from: 'Dashboard Business sector' },
+  { key: '{COMPANY}', from: 'Company (or agency) name' },
+  { key: '{PAGE_URL}', from: 'Address of the page open in the browser' },
+  { key: '{PAGE_TITLE}', from: 'Title of that page' },
+  { key: '{PAGE_TEXT}', from: 'Start of that page\'s text' },
+  { key: '{VISITED}', from: 'Pages already opened on this website' },
+  { key: '{LINKS}', from: 'The page\'s links, numbered, noise removed (Settings: most links, removal words)' },
+]
+
+/** Words that mark a job search field (its placeholder, label, name, id or aria-label). */
+export const DEFAULT_SEARCH_FIELD_WORDS = ['job', 'jobs', 'role', 'roles', 'position', 'vacancy', 'vacancies', 'career', 'careers', 'keyword', 'keywords', 'title', 'opening', 'openings', 'opportunit']
+
+/** Words that mark the location field of a job search form. */
+export const DEFAULT_LOCATION_FIELD_WORDS = ['location', 'where', 'city', 'town', 'postcode', 'zip', 'country', 'region', 'office']
+
 /** Models offered in Admin → Workflow → Web search (OpenAI, support web search + JSON output). */
 export const WEB_SEARCH_MODELS: string[] = ['gpt-5', 'gpt-5-mini', 'gpt-5-nano', 'gpt-4.1', 'gpt-4.1-mini', 'gpt-4o', 'gpt-4o-mini', 'o3', 'o4-mini']
 

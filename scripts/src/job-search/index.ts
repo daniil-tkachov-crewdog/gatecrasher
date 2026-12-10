@@ -2,7 +2,7 @@
 export { crawlCareersPage, cleanLinks, hrefsInHtml, dedupeKey } from './functions/crawl-careers-page';
 export { getEntryData, hasGivenCompanies, type EntryValues, type EntryLists } from './functions/entry-data';
 export { identifyJobSources, parseCompanies, dropBanned, cleanDomain, cleanCareersUrl } from './functions/identify-job-sources';
-export { crawlCompanySites, type CrawlResult } from './functions/site-crawl';
+export { searchCompanySites, type CompanySearchResult } from './functions/website-search';
 export { searchJobBoards, boardSearchUrl, pickBoardAdverts } from './functions/board-search';
 export { runDatabaseSearch, judgePage, wordsRe } from './functions/database-search';
 export { suggestJobTitles, parseTitles, jobTitlesPrompt } from './functions/suggest-job-titles';

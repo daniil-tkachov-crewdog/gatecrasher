@@ -1,10 +1,10 @@
 // Admin workflow step pop-up panels: Entry fields, Web search, Job verification settings and Scripts (view, edit, approve, save).
 import { useEffect, useState } from 'react';
 import { Button, EmptyState, Modal } from '@gatecrasher/design';
-import { VERIFY_WORD_LISTS, WEB_SEARCH_PROMPT_PLACEHOLDERS, type VerifyStepSettings, type WebSearchStepSettings } from '@gatecrasher/scripts/contracts';
+import { VERIFY_WORD_LISTS, WEB_SEARCH_PROMPT_PLACEHOLDERS, WEBSITE_NAVIGATE_PROMPT_PLACEHOLDERS, type VerifyStepSettings, type WebSearchStepSettings } from '@gatecrasher/scripts/contracts';
 import { ModelSelect } from '../settings/components/common';
 import { adminApi, type StepScript } from './adminApi';
-import { BoardsEditor, Loading, Placeholders, PromptArea, SaveRow, Section, Tick, boardUrlOk, useAiModels, useStep } from './StepForms';
+import { AiPromptFields, BoardsEditor, Loading, NumberField, Placeholders, PromptArea, SaveRow, Section, Tick, WordsArea, boardUrlOk, useAiModels, useStep } from './StepForms';
 
 const errText = (e: unknown) => (e instanceof Error ? e.message : 'Something went wrong');
 
@@ -57,21 +57,22 @@ export function FieldsSettings<K extends string>({ step, intro, options }: { ste
   );
 }
 
-/** Web search step: the companies / agencies AI prompts, model, web search, link removal words and the job boards. */
+/**
+ * Web search step: the companies / agencies AI prompts, model, web search; the website search (AI prompt, limits, job
+ * search field words, link removal words); the job boards.
+ */
 export function WebSearchSettings() {
   const s = useStep<WebSearchStepSettings>('webSearch');
   const ai = useAiModels();
-  const [words, setWords] = useState<string | null>(null);
 
   if (!s.value || !s.saved) return <Loading error={s.error} />;
   const value = s.value;
-  const text = words ?? value.removalWords.join('\n');
-  const next = { ...value, removalWords: [...new Set(text.split(/[\n,]/).map((w) => w.trim().toLowerCase()).filter(Boolean))] };
-  const dirty = JSON.stringify(next) !== JSON.stringify(s.saved);
-  const boardsOk = next.boards.every((b) => b.name.trim() && boardUrlOk(b.searchUrl));
+  const set = (p: Partial<WebSearchStepSettings>) => s.setValue({ ...value, ...p });
+  const dirty = JSON.stringify(value) !== JSON.stringify(s.saved);
+  const boardsOk = value.boards.every((b) => b.name.trim() && boardUrlOk(b.searchUrl));
   const prompt = (key: 'companiesPrompt' | 'agenciesPrompt', title: string, intro: string) => (
     <Section title={title} intro={intro}>
-      <PromptArea value={value[key]} onChange={(v) => s.setValue({ ...value, [key]: v })} minRows={12} />
+      <PromptArea value={value[key]} onChange={(v) => set({ [key]: v })} minRows={12} />
       <Placeholders list={WEB_SEARCH_PROMPT_PLACEHOLDERS} />
       <p className="gc-muted" style={{ margin: 0, fontSize: 12 }}>An unused or empty field becomes "any".</p>
     </Section>
@@ -81,22 +82,42 @@ export function WebSearchSettings() {
     <div className="gc-stack">
       {prompt('companiesPrompt', 'AI prompt: find companies', '"Where to look" = Companies. Sent once per run. Asks the AI for the companies, with their websites, most likely to hire the candidate.')}
       {prompt('agenciesPrompt', 'AI prompt: find recruitment agencies', '"Where to look" = Recruitment agencies. Sent once per run. Asks the AI for the agencies, with their websites, that recruit for this kind of job.')}
-      <ModelSelect value={value.model} onChange={(model) => s.setValue({ ...value, model })} models={ai.models} defaultModel={ai.defaultModel} />
+      <ModelSelect value={value.model} onChange={(model) => set({ model })} models={ai.models} defaultModel={ai.defaultModel} />
       <ul className="admin-ticks">
-        <Tick label="Web search" hint="lets ChatGPT search the web for these calls" checked={value.webSearch} onChange={(webSearch) => s.setValue({ ...value, webSearch })} />
+        <Tick label="Web search" hint="lets ChatGPT search the web for these calls" checked={value.webSearch} onChange={(webSearch) => set({ webSearch })} />
       </ul>
-      <Section title="Website scan: link removal words" intro="A link is removed when its address contains any of these words. One per line.">
-        <textarea className="admin-code__text admin-prompt" value={text} onChange={(e) => setWords(e.target.value)} spellCheck={false} rows={12} />
-      </Section>
-      <BoardsEditor value={value.boards} onChange={(boards) => s.setValue({ ...value, boards })} />
-      {!boardsOk && <p className="gc-alert gc-alert--danger">Every job board needs a name and a valid search URL.</p>}
-      <SaveRow
-        dirty={dirty}
-        busy={s.busy || !boardsOk}
-        error={s.error}
-        onSave={() => void s.save(next).then(() => setWords(null))}
-        onCancel={() => { s.cancel(); setWords(null); }}
+
+      <AiPromptFields
+        title="Website search: AI prompt"
+        intro="Sent once for every page the browser opens on a company's website: the page's links (numbered, noise removed), its title and the start of its text. The AI answers which links are matching job adverts and which links to open next. Web search is best left off: the AI only reads the links."
+        value={value.navigate}
+        onChange={(navigate) => set({ navigate })}
+        placeholders={WEBSITE_NAVIGATE_PROMPT_PLACEHOLDERS}
+        models={ai.models}
+        defaultModel={ai.defaultModel}
       />
+      <Section title="Website search: limits" intro="Each page opened is one AI call.">
+        <NumberField label="Most pages opened per website" hint="The search also stops when the AI says it is done or no link is left." value={value.maxSteps} min={1} max={60} onChange={(maxSteps) => set({ maxSteps })} />
+        <NumberField label="Most links of one page sent to the AI" value={value.maxLinks} min={20} max={1000} onChange={(maxLinks) => set({ maxLinks })} />
+        <NumberField label={'"Next" / "Load more" pages read before the links go to the AI'} value={value.listPages} min={1} max={25} onChange={(listPages) => set({ listPages })} />
+      </Section>
+      <Section title="Website search: job search field" intro="When a page has the website's own job search field, the script types the job title (and the location, if the form has a location field) and presses Enter. Once per website.">
+        <ul className="admin-ticks">
+          <Tick label="Use the website's job search field" checked={value.useSearchField} onChange={(useSearchField) => set({ useSearchField })} />
+        </ul>
+        <span>Job search field words</span>
+        <p className="gc-muted" style={{ margin: 0, fontSize: 12 }}>A text field is the job search field when its placeholder, label, name or id contains one of these. On a careers page a plain "Search" field counts too. One per line.</p>
+        <WordsArea value={value.searchFieldWords} onChange={(searchFieldWords) => set({ searchFieldWords })} rows={6} />
+        <span>Location field words</span>
+        <WordsArea value={value.locationFieldWords} onChange={(locationFieldWords) => set({ locationFieldWords })} rows={6} />
+      </Section>
+      <Section title="Website search: link removal words" intro="Noise: a link is not sent to the AI when its address contains any of these words. One per line.">
+        <WordsArea value={value.removalWords} onChange={(removalWords) => set({ removalWords })} rows={12} />
+      </Section>
+
+      <BoardsEditor value={value.boards} onChange={(boards) => set({ boards })} />
+      {!boardsOk && <p className="gc-alert gc-alert--danger">Every job board needs a name and a valid search URL.</p>}
+      <SaveRow dirty={dirty} busy={s.busy || !boardsOk} error={s.error} onSave={() => void s.save(value)} onCancel={s.cancel} />
     </div>
   );
 }

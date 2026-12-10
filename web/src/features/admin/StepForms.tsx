@@ -128,7 +128,7 @@ export function PromptArea({ value, onChange, minRows = 8 }: { value: string; on
   );
 }
 
-function NumberField({ label, hint, value, min, max, onChange }: { label: string; hint?: string; value: number; min: number; max: number; onChange: (v: number) => void }) {
+export function NumberField({ label, hint, value, min, max, onChange }: { label: string; hint?: string; value: number; min: number; max: number; onChange: (v: number) => void }) {
   return (
     <div className="gc-field">
       <label>{label}</label>
@@ -145,7 +145,7 @@ const WEB_SEARCH_CHOICES = [
 ] as const;
 
 /** One AI call: prompt, placeholders, model and web search ('' / null = the admin defaults). */
-function AiPromptFields({ title, intro, value, onChange, placeholders, models, defaultModel }: {
+export function AiPromptFields({ title, intro, value, onChange, placeholders, models, defaultModel }: {
   title: string;
   intro: string;
   value: AiPromptSettings;
@@ -177,7 +177,7 @@ function AiPromptFields({ title, intro, value, onChange, placeholders, models, d
 const toWords = (t: string) => [...new Set(t.split(/[\n,]/).map((w) => w.trim().toLowerCase()).filter(Boolean))];
 
 /** One word or phrase per line; parsed on every change, so the textarea keeps the typed text separately. */
-function WordsArea({ value, onChange, rows = 4 }: { value: string[]; onChange: (v: string[]) => void; rows?: number }) {
+export function WordsArea({ value, onChange, rows = 4 }: { value: string[]; onChange: (v: string[]) => void; rows?: number }) {
   const [text, setText] = useState(value.join('\n'));
   useEffect(() => {
     if (toWords(text).join('\n') !== value.join('\n')) setText(value.join('\n'));
