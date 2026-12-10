@@ -1,7 +1,10 @@
 // Small building blocks shared by the settings screens.
 import { useId, type ReactNode } from 'react';
 import { Button } from '@gatecrasher/design';
-import type { AiConnectionStatus } from '@gatecrasher/scripts/contracts';
+import type { EmailConnectionStatus } from '@gatecrasher/scripts/contracts';
+
+/** Connection state shown by a status dot (mailbox, AI key). */
+export type ConnectionStatus = EmailConnectionStatus;
 
 export function Hint({ children }: { children: ReactNode }) {
   return <span className="gc-hint">{children}</span>;
@@ -51,7 +54,7 @@ export function OptionSelect<T extends string | number>({ label, value, options,
   );
 }
 
-/** Model chooser: '' = the AI connector's model. */
+/** Model chooser: '' = the admin default model (Admin → Settings). */
 export function ModelSelect({ value, onChange, models, defaultModel }: { value: string; onChange: (v: string) => void; models: string[]; defaultModel: string }) {
   const list = value && !models.includes(value) ? [value, ...models] : models;
   return (
@@ -59,12 +62,12 @@ export function ModelSelect({ value, onChange, models, defaultModel }: { value: 
       label="Choose the model"
       value={value}
       onChange={onChange}
-      options={[{ value: '', label: defaultModel ? `AI connectors default (${defaultModel})` : 'AI connectors default' }, ...list.map((m) => ({ value: m, label: m }))]}
+      options={[{ value: '', label: defaultModel ? `Default model (${defaultModel})` : 'Default model' }, ...list.map((m) => ({ value: m, label: m }))]}
     />
   );
 }
 
-const STATUS: Record<AiConnectionStatus, { label: string; tone: string }> = {
+const STATUS: Record<ConnectionStatus, { label: string; tone: string }> = {
   missing: { label: 'Not connected', tone: 'danger' },
   invalid: { label: 'Rejected', tone: 'danger' },
   checking: { label: 'Checking…', tone: 'warning' },
@@ -72,7 +75,7 @@ const STATUS: Record<AiConnectionStatus, { label: string; tone: string }> = {
   connected: { label: 'Connected', tone: 'success' },
 };
 
-export function StatusDot({ status, label, title }: { status: AiConnectionStatus; label?: string; title?: string | undefined }) {
+export function StatusDot({ status, label, title }: { status: ConnectionStatus; label?: string; title?: string | undefined }) {
   const s = STATUS[status];
   return (
     <span className="gc-status" title={title}>

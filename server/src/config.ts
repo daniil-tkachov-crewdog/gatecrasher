@@ -14,4 +14,6 @@ export const config = {
   /** The one admin account for /admin. Server-only. Admin login is off while either is empty. */
   adminUsername: process.env.ADMIN_USERNAME ?? '',
   adminPassword: process.env.ADMIN_PASSWORD ?? '',
+  /** OpenAI key every workflow AI call uses (models are chosen in Admin → Settings). Server-only. */
+  aiApiKey: process.env.AI_API_KEY ?? '',
 };

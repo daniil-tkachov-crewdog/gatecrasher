@@ -1,6 +1,9 @@
 import { useEffect, useState } from 'react';
-import { Card, EmptyState, PageHeader, Stat } from '@gatecrasher/design';
-import { adminApi, type AdminUser, type UserPlan } from './adminApi';
+import { Button, Card, EmptyState, PageHeader, Stat } from '@gatecrasher/design';
+import type { AdminAiSettings } from '@gatecrasher/scripts/contracts';
+import { StatusDot } from '../settings/components/common';
+import { adminApi, type AdminAiInfo, type AdminUser, type UserPlan } from './adminApi';
+import { Loading, SaveRow, Tick, useStep } from './StepForms';
 
 function useUsers() {
   const [users, setUsers] = useState<AdminUser[] | null>(null);
@@ -62,11 +65,67 @@ export function AdminUsersPage() {
   );
 }
 
+/** AI key state (Render env var AI_API_KEY) with a Check button, and the default model / web search of every AI call. */
+function AiCard() {
+  const [info, setInfo] = useState<AdminAiInfo | null>(null);
+  const [checking, setChecking] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const s = useStep<AdminAiSettings>('ai');
+  useEffect(() => {
+    adminApi.ai().then(setInfo, (e: unknown) => setError(e instanceof Error ? e.message : 'Failed to load'));
+  }, []);
+  const check = async () => {
+    setChecking(true);
+    setError(null);
+    try {
+      setInfo(await adminApi.checkAi());
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Check failed');
+    } finally {
+      setChecking(false);
+    }
+  };
+  return (
+    <Card>
+      <div className="gc-stack">
+        <h2 style={{ margin: 0 }}>AI</h2>
+        <p className="gc-muted" style={{ margin: 0 }}>
+          Every user's workflow uses the OpenAI key set on the server as the <code>AI_API_KEY</code> environment variable (Render). Change it there.
+        </p>
+        {info && (
+          <div className="gc-row" style={{ gap: 12, flexWrap: 'wrap' }}>
+            <StatusDot status={checking ? 'checking' : info.status} title={info.message || undefined} />
+            <code>{info.keySet ? info.maskedKey : 'AI_API_KEY is not set'}</code>
+            {info.keySet && <Button onClick={() => void check()} disabled={checking}>{checking ? 'Checking…' : 'Check key'}</Button>}
+          </div>
+        )}
+        {info?.message && <p className="gc-muted" style={{ margin: 0 }}>{info.message}</p>}
+        {error && <p className="gc-alert gc-alert--danger">{error}</p>}
+        {!s.value ? <Loading error={s.error} /> : (
+          <>
+            <div className="gc-field">
+              <label>Default model</label>
+              <select className="gc-select" value={s.value.model} onChange={(e) => s.setValue({ ...s.value!, model: e.target.value })}>
+                {[...new Set([s.value.model, ...(info?.models ?? [])])].filter(Boolean).map((m) => <option key={m} value={m}>{m}</option>)}
+              </select>
+              <span className="gc-hint">Used by every AI call whose step model is "Default model".</span>
+            </div>
+            <ul className="admin-ticks">
+              <Tick label="Web search by default" hint="AI calls set to the admin default may search the web" checked={s.value.webSearch} onChange={(webSearch) => s.setValue({ ...s.value!, webSearch })} />
+            </ul>
+            <SaveRow dirty={JSON.stringify(s.value) !== JSON.stringify(s.saved)} busy={s.busy} error={s.error} onSave={() => void s.save(s.value!)} onCancel={s.cancel} />
+          </>
+        )}
+      </div>
+    </Card>
+  );
+}
+
 export function AdminSettingsPage() {
   return (
     <div className="gc-stack">
       <PageHeader title="Settings" description="Admin settings." />
-      <Card><EmptyState>Nothing here yet.</EmptyState></Card>
+      <AiCard />
     </div>
   );
 }

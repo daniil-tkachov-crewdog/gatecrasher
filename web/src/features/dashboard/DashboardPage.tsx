@@ -44,10 +44,10 @@ export function DashboardPage() {
   // Load saved values once, then auto-save in the background (debounced) on every change.
   const loaded = useRef(false);
   useEffect(() => {
-    Promise.all([api.workflow.dashboard(), api.settings.workflow()])
-      .then(([saved, settings]) => {
+    Promise.all([api.workflow.dashboard(), api.settings.jobSource()])
+      .then(([saved, source]) => {
         setCriteria({ ...EMPTY, ...saved });
-        setJobSource(settings.jobSource);
+        setJobSource(source);
         loaded.current = true;
       })
       .catch((err: unknown) => setLoadError(err instanceof Error ? err.message : String(err)));
@@ -74,7 +74,7 @@ export function DashboardPage() {
     void api.settings.saveJobSource(source).catch(() => undefined);
   };
 
-  const isValid = criteria.jobTitles.length > 0 && criteria.location.trim() !== '' && criteria.companyCount >= 1;
+  const isValid = criteria.jobTitles.length > 0 && criteria.location.trim() !== '' && (jobSource === 'boards' || criteria.companyCount >= 1);
 
   return (
     <>
@@ -97,10 +97,18 @@ export function DashboardPage() {
                 <input id="sector" className="gc-input" value={criteria.sector} onChange={(e) => set('sector', e.target.value)} placeholder="e.g. Hospitality, Engineering, Oil and Gas" />
               </div>
             </div>
-            <div className="gc-grid-2">
-              <ChipInput label={`${w.One} name`} values={criteria.companies} onChange={(v) => set('companies', v)} placeholder={jobSource === 'agencies' ? 'e.g. Hays' : 'e.g. Google'} />
-              <CompanyCountField value={criteria.companyCount} onChange={(v) => set('companyCount', v)} one={w.one} many={w.many} />
-            </div>
+            {jobSource === 'boards' ? (
+              <p className="gc-muted" style={{ margin: 0 }}>
+                {criteria.searchProcess === 'database'
+                  ? 'Job boards: the app uses the job board entries in your Database tab.'
+                  : 'Job boards: the app searches the job boards set up by the admin for each job title.'}
+              </p>
+            ) : (
+              <div className="gc-grid-2">
+                <ChipInput label={`${w.One} name`} values={criteria.companies} onChange={(v) => set('companies', v)} placeholder={jobSource === 'agencies' ? 'e.g. Hays' : 'e.g. Google'} />
+                <CompanyCountField value={criteria.companyCount} onChange={(v) => set('companyCount', v)} one={w.one} many={w.many} />
+              </div>
+            )}
             <ChoiceChips label="Job type" multiple options={JOB_TYPE_OPTIONS} value={criteria.jobTypes} onChange={(v) => set('jobTypes', v)} />
             <ChoiceChips label="Seniority level" multiple options={SENIORITY_OPTIONS} value={criteria.seniority} onChange={(v) => set('seniority', v)} />
             <div className="gc-grid-2">

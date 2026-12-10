@@ -1,58 +1,43 @@
-// Admin-wide settings (public.admin_settings, service role only): workflow step settings and saved script edits.
+// Admin-wide settings (public.admin_settings, service role only): Admin → Settings (AI) and every Admin → Workflow
+// step's settings, plus saved script edits. Values are cleaned by resolveAdmin (scripts/src/settings).
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { DEFAULT_LINK_REMOVAL_WORDS, VERIFY_WORD_LISTS, defaultVerifySettings, type VerifyStepSettings, ENTRY_FIELD_OPTIONS, WEB_SEARCH_COMPANIES_PROMPT_TEMPLATE, type EntryDataSettings, type WebSearchStepSettings } from '@gatecrasher/scripts/contracts';
+import { ADMIN_STEPS, type AdminSettings, type AdminStep } from '@gatecrasher/scripts/contracts';
+import { resolveAdmin } from '@gatecrasher/scripts/settings';
 
-export type AdminStep = 'entry' | 'webSearch' | 'verify';
-export const ADMIN_STEPS: readonly AdminStep[] = ['entry', 'webSearch', 'verify'];
+export { ADMIN_STEPS, type AdminStep };
 
 /** Backend source files each step runs, shown in its Scripts tab (paths from the repo root). */
 export const STEP_SCRIPTS: Record<AdminStep, string[]> = {
+  ai: ['scripts/src/shared/ai.ts', 'server/src/lib/workflow.ts'],
   entry: ['scripts/src/job-search/functions/entry-data.ts'],
   webSearch: [
     'scripts/src/job-search/functions/identify-job-sources.ts',
     'scripts/src/job-search/functions/site-crawl.ts',
+    'scripts/src/job-search/functions/board-search.ts',
     'scripts/src/job-search/functions/browser-page.ts',
     'scripts/src/job-search/functions/page-utils.ts',
     'scripts/src/shared/ai.ts',
   ],
-  verify: ['scripts/src/job-search/functions/verify-job.ts', 'scripts/src/shared/contracts/verify.ts'],
+  verify: ['scripts/src/job-search/functions/verify-job.ts', 'scripts/src/shared/contracts/verify.ts', 'scripts/src/pipeline/run-workflow.ts'],
+  dbSearch: ['scripts/src/job-search/functions/database-search.ts', 'server/src/lib/source-sync.ts', 'scripts/src/job-search/functions/crawl-careers-page.ts'],
+  dbFilter: ['scripts/src/job-search/functions/database-search.ts'],
+  cv: [
+    'scripts/src/cv/functions/generate-cv.ts',
+    'scripts/src/cv/functions/load-candidate-profile.ts',
+    'scripts/src/cv/functions/tailor-cv.ts',
+    'scripts/src/cv/functions/validate-cv.ts',
+    'scripts/src/cv/functions/render-cv-pdf.ts',
+    'scripts/src/cv/functions/save-cv.ts',
+    'scripts/src/cv/functions/purge-cvs.ts',
+  ],
+  account: ['scripts/src/application/functions/create-account.ts', 'scripts/src/application/functions/wait-for-verification-email.ts'],
+  form: ['scripts/src/application/functions/apply-to-job.ts', 'scripts/src/application/functions/form-page.ts', 'scripts/src/pipeline/ask-for-help.ts'],
+  apply: ['scripts/src/application/functions/apply-to-job.ts', 'scripts/src/application/functions/send-email-application.ts'],
 };
 
 const repoRoot = fileURLToPath(new URL('../../../', import.meta.url));
-
-export const allEntryFieldsOn = (): EntryDataSettings =>
-  Object.fromEntries(ENTRY_FIELD_OPTIONS.map((o) => [o.value, true])) as EntryDataSettings;
-
-export const defaultWebSearchSettings = (): WebSearchStepSettings => ({ companiesPrompt: WEB_SEARCH_COMPANIES_PROMPT_TEMPLATE, model: '', webSearch: true, removalWords: [...DEFAULT_LINK_REMOVAL_WORDS] });
-
-/** Default settings of each step. */
-const DEFAULTS: Record<AdminStep, () => unknown> = { entry: allEntryFieldsOn, webSearch: defaultWebSearchSettings, verify: defaultVerifySettings };
-
-function cleanSettings(step: AdminStep, value: unknown): unknown {
-  if (step === 'entry') {
-    const v = (value ?? {}) as Record<string, unknown>;
-    return Object.fromEntries(ENTRY_FIELD_OPTIONS.map((o) => [o.value, v[o.value] !== false])) as EntryDataSettings;
-  }
-  if (step === 'webSearch') {
-    const v = (value ?? {}) as Record<string, unknown>;
-    const prompt = typeof v.companiesPrompt === 'string' && v.companiesPrompt.trim() ? v.companiesPrompt : WEB_SEARCH_COMPANIES_PROMPT_TEMPLATE;
-    const words = Array.isArray(v.removalWords)
-      ? [...new Set(v.removalWords.filter((w): w is string => typeof w === 'string').map((w) => w.trim().toLowerCase()).filter(Boolean))]
-      : [...DEFAULT_LINK_REMOVAL_WORDS];
-    const model = typeof v.model === 'string' ? v.model.trim() : '';
-    return { companiesPrompt: prompt, model, webSearch: v.webSearch !== false, removalWords: words } satisfies WebSearchStepSettings;
-  }
-  if (step === 'verify') {
-    const v = (value ?? {}) as Record<string, unknown>;
-    const def = defaultVerifySettings();
-    const clean = (x: unknown, d: string[]): string[] =>
-      Array.isArray(x) ? [...new Set(x.filter((w): w is string => typeof w === 'string').map((w) => w.trim().toLowerCase()).filter(Boolean))] : d;
-    return Object.fromEntries(VERIFY_WORD_LISTS.map(({ key }) => [key, clean(v[key], def[key])])) as unknown as VerifyStepSettings;
-  }
-  return value;
-}
 
 async function getKey(db: SupabaseClient, key: string): Promise<{ value: unknown; updatedAt: string } | null> {
   const { data, error } = await db.from('admin_settings').select('value, updated_at').eq('key', key).maybeSingle();
@@ -67,15 +52,29 @@ async function putKey(db: SupabaseClient, key: string, value: unknown): Promise<
   return updatedAt;
 }
 
-export async function getStepSettings(db: SupabaseClient, step: AdminStep): Promise<unknown> {
+export async function getStepSettings<K extends AdminStep>(db: SupabaseClient, step: K): Promise<AdminSettings[K]> {
   const row = await getKey(db, `step:${step}:settings`);
-  return cleanSettings(step, row?.value ?? DEFAULTS[step]());
+  return resolveAdmin(step, row?.value);
 }
 
-export async function saveStepSettings(db: SupabaseClient, step: AdminStep, value: unknown): Promise<unknown> {
-  const clean = cleanSettings(step, value);
+export async function saveStepSettings<K extends AdminStep>(db: SupabaseClient, step: K, value: unknown): Promise<AdminSettings[K]> {
+  const clean = resolveAdmin(step, value ?? {});
   await putKey(db, `step:${step}:settings`, clean);
   return clean;
+}
+
+/** Every admin setting at once (one query); defaults when unset or when the table is not there yet. */
+export async function adminSettings(db: SupabaseClient): Promise<AdminSettings> {
+  let rows: { key: string; value: unknown }[] = [];
+  try {
+    const { data, error } = await db.from('admin_settings').select('key, value').in('key', ADMIN_STEPS.map((s) => `step:${s}:settings`));
+    if (error) throw error;
+    rows = (data ?? []) as { key: string; value: unknown }[];
+  } catch {
+    rows = [];
+  }
+  const byKey = new Map(rows.map((r) => [r.key, r.value]));
+  return Object.fromEntries(ADMIN_STEPS.map((s) => [s, resolveAdmin(s, byKey.get(`step:${s}:settings`))])) as unknown as AdminSettings;
 }
 
 export interface StepScript {
@@ -104,31 +103,4 @@ export async function saveStepScript(db: SupabaseClient, step: AdminStep, path: 
   edits[path] = { code, savedAt: new Date().toISOString() };
   await putKey(db, `step:${step}:script`, edits);
   return getStepScripts(db, step);
-}
-
-/** Admin "Get the entry data" fields; all on when unset or when the table is not there yet. */
-export async function adminEntryFields(db: SupabaseClient): Promise<EntryDataSettings> {
-  try {
-    return (await getStepSettings(db, 'entry')) as EntryDataSettings;
-  } catch {
-    return allEntryFieldsOn();
-  }
-}
-
-/** Admin "Web search" settings; defaults when unset or when the table is not there yet. */
-export async function adminWebSearch(db: SupabaseClient): Promise<WebSearchStepSettings> {
-  try {
-    return (await getStepSettings(db, 'webSearch')) as WebSearchStepSettings;
-  } catch {
-    return defaultWebSearchSettings();
-  }
-}
-
-/** Admin "Job verification" keyword lists; defaults when unset or when the table is not there yet. */
-export async function adminVerify(db: SupabaseClient): Promise<VerifyStepSettings> {
-  try {
-    return (await getStepSettings(db, 'verify')) as VerifyStepSettings;
-  } catch {
-    return defaultVerifySettings();
-  }
 }

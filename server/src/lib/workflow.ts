@@ -2,7 +2,8 @@
 // title runs its own workflow (own logs, run row and report), one after another; titles added while it runs join
 // the queue. Pause takes effect between steps; Stop also cancels a running AI request and the page load in progress.
 // The browser is the user's Browser tab (lib/browser-tab.ts): watched live, kept between runs.
-// Ported from Job Spammer core/workflow/workflowController.ts. State is in memory (a server restart ends runs).
+// Ported from Job Spammer core/workflow/workflowController.ts. State is in memory: a server restart ends runs, and
+// failInterruptedRuns marks them failed when the server starts again.
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { askAi, decryptSecret, encryptSecret } from '@gatecrasher/scripts/shared';
 import type { DbEntry, LogType, ReportOutcome, SearchCriteria, TaskOutcome, WorkflowStatus } from '@gatecrasher/scripts/contracts';
@@ -13,7 +14,7 @@ import { config } from '../config.js';
 import { logger, type LogTask } from './logger.js';
 import { userStore } from './store.js';
 import { toDbEntry, type SourceRow } from './rows.js';
-import { adminEntryFields, adminVerify, adminWebSearch } from './admin-store.js';
+import { adminSettings } from './admin-store.js';
 
 export interface WorkflowState {
   status: WorkflowStatus;
@@ -63,28 +64,40 @@ function setStatus(r: UserRun, next: WorkflowStatus): void {
   }
 }
 
-async function loadSettings(db: SupabaseClient, userId: string): Promise<WorkflowSettingsData> {
+/** AI credentials of every workflow AI call: the server key and the admin default model / web search. */
+export async function aiCredentials(db: SupabaseClient): Promise<{ apiKey: string; model: string; webSearch: boolean }> {
+  const { ai } = await adminSettings(db);
+  return { apiKey: config.aiApiKey, model: ai.model, webSearch: ai.webSearch };
+}
+
+async function loadSettings(db: SupabaseClient, userId: string): Promise<{ settings: WorkflowSettingsData; ai: { model: string; webSearch: boolean } }> {
   const s = userStore(db, userId);
-  const [jobSource, userEntryData, adminEntryData, webSearch, verify, candidateData, pdfCv, filter, userTexts, userAiOptions, cvProfile, application] = await Promise.all([
+  const [jobSource, admin, pdfCv, cvProfile, application] = await Promise.all([
     s.get('job_source'),
-    s.get('entry_data'),
-    adminEntryFields(db),
-    adminWebSearch(db),
-    adminVerify(db),
-    s.get('candidate_data'),
+    adminSettings(db),
     s.get('pdf_cv'),
-    s.get('filter'),
-    s.get('text_settings'),
-    s.get('ai_options'),
     s.get('cv_profile'),
     loadApplicationSetup(db, userId),
   ]);
-  // A Dashboard field is used only when both the admin (Admin → Workflow) and the user have it ticked.
-  const entryData = Object.fromEntries(Object.entries(userEntryData).map(([k, on]) => [k, on && adminEntryData[k as keyof typeof adminEntryData]])) as typeof userEntryData;
-  // Admin → Workflow → Web search: its companies prompt, model (if chosen) and web search tick box are used in every run.
-  const texts = { ...userTexts, jobSourcesPrompt: webSearch.companiesPrompt };
-  const aiOptions = { ...userAiOptions, jobSourcesPrompt: { model: webSearch.model || userAiOptions.jobSourcesPrompt.model, webSearch: webSearch.webSearch } };
-  return { source: jobSource.source, entryData, linkRemovalWords: webSearch.removalWords, verify, candidateData, pdfCv, filter, texts, aiOptions, cvProfile, application };
+  // Every workflow rule, prompt and model comes from Admin → Workflow; the user gives only their own details.
+  return {
+    settings: {
+      source: jobSource.source,
+      entryData: admin.entry,
+      webSearch: admin.webSearch,
+      verify: admin.verify,
+      dbSearch: admin.dbSearch,
+      dbFilter: admin.dbFilter,
+      cv: admin.cv,
+      account: admin.account,
+      form: admin.form,
+      apply: admin.apply,
+      cvRetention: pdfCv.retention,
+      cvProfile,
+      application,
+    },
+    ai: admin.ai,
+  };
 }
 
 /** Saves the report: JSON file in the 'reports' bucket + a row in public.reports. Never throws. */
@@ -180,12 +193,11 @@ async function startNext(db: SupabaseClient, userId: string): Promise<void> {
 }
 
 async function run(db: SupabaseClient, userId: string, r: UserRun, criteria: SearchCriteria, report: ReportBuilder, log: WorkflowContext['log'], signal: AbortSignal): Promise<void> {
-  const store = userStore(db, userId);
   const base = logger(db, userId, r.runId ?? undefined);
   let summary: string | null = null;
   try {
-    const [settings, connector, apiKey] = await Promise.all([loadSettings(db, userId), store.get('ai_connector'), store.getSecret('ai_api_key')]);
-    const creds = { apiKey, model: connector.model, webSearch: connector.webSearch };
+    const { settings, ai } = await loadSettings(db, userId);
+    const creds = { apiKey: config.aiApiKey, model: ai.model, webSearch: ai.webSearch };
     const ctx: WorkflowContext = {
       userId,
       db,
@@ -252,6 +264,26 @@ async function run(db: SupabaseClient, userId: string, r: UserRun, criteria: Sea
       r.runId = null;
       await startNext(db, userId);
     }
+  }
+}
+
+/**
+ * Server start: runs live only in this process's memory, so any run still marked "running" in the database was cut
+ * off by a restart. Marks each one failed and writes an error line to its user's logs. Never throws.
+ */
+export async function failInterruptedRuns(db: SupabaseClient): Promise<number> {
+  try {
+    const { data, error } = await db
+      .from('workflow_runs')
+      .update({ status: 'failed', finished_at: new Date().toISOString(), summary: 'Server restarted during the run' })
+      .eq('status', 'running')
+      .select('id, user_id, job_title');
+    if (error) throw error;
+    const rows = (data ?? []) as { id: string; user_id: string; job_title: string }[];
+    await Promise.all(rows.map((row) => logger(db, row.user_id, row.id).add('error', `Workflow ended: the server restarted during "${row.job_title}"`, 'Press Start on the Dashboard to run it again.')));
+    return rows.length;
+  } catch {
+    return 0;
   }
 }
 

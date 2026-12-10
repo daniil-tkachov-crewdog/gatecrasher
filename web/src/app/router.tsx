@@ -19,7 +19,7 @@ import { ChangePasswordPage } from '../features/account/ChangePasswordPage';
 import { PersonalInfoPage } from '../features/settings/components/PersonalInfoPage';
 import { StoragePage } from '../features/settings/components/StoragePage';
 import { SettingsPage } from '../features/settings/SettingsPage';
-import { WorkflowSettings } from '../features/settings/components/WorkflowSettings';
+import { ApplicationsSettings } from '../features/settings/components/ApplicationsSettings';
 import { EmailConnectorSettings } from '../features/settings/components/EmailConnectorSettings';
 import { AdminLayout } from '../features/admin/AdminLayout';
 import { AdminDashboardPage, AdminSettingsPage, AdminUsersPage } from '../features/admin/AdminPages';
@@ -49,7 +49,7 @@ export const router = createBrowserRouter([
       { path: 'settings/personal', element: <PersonalInfoPage /> },
       { path: 'settings/storage', element: <StoragePage /> },
       { path: 'settings', element: <SettingsPage /> },
-      { path: 'settings/workflow', element: <WorkflowSettings /> },
+      { path: 'settings/applications', element: <ApplicationsSettings /> },
       { path: 'settings/email', element: <EmailConnectorSettings /> },
     ],
   },

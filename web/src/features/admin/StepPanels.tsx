@@ -1,9 +1,10 @@
-// Admin workflow step pop-up panels: Settings (tick list of fields) and Scripts (view, edit, approve, save).
+// Admin workflow step pop-up panels: Entry fields, Web search, Job verification settings and Scripts (view, edit, approve, save).
 import { useEffect, useState } from 'react';
 import { Button, EmptyState, Modal } from '@gatecrasher/design';
-import { VERIFY_WORD_LISTS, WEB_SEARCH_MODELS, WEB_SEARCH_PROMPT_PLACEHOLDERS, type VerifyStepSettings, type WebSearchStepSettings } from '@gatecrasher/scripts/contracts';
+import { VERIFY_WORD_LISTS, WEB_SEARCH_PROMPT_PLACEHOLDERS, type VerifyStepSettings, type WebSearchStepSettings } from '@gatecrasher/scripts/contracts';
 import { ModelSelect } from '../settings/components/common';
 import { adminApi, type StepScript } from './adminApi';
+import { BoardsEditor, Loading, Placeholders, PromptArea, SaveRow, Section, Tick, boardUrlOk, useAiModels, useStep } from './StepForms';
 
 const errText = (e: unknown) => (e instanceof Error ? e.message : 'Something went wrong');
 
@@ -56,82 +57,46 @@ export function FieldsSettings<K extends string>({ step, intro, options }: { ste
   );
 }
 
-/** Web search step: the companies AI prompt and the "Web search" tick box (on by default). */
+/** Web search step: the companies / agencies AI prompts, model, web search, link removal words and the job boards. */
 export function WebSearchSettings() {
-  const [value, setValue] = useState<WebSearchStepSettings | null>(null);
-  const [saved, setSaved] = useState<WebSearchStepSettings | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const s = useStep<WebSearchStepSettings>('webSearch');
+  const ai = useAiModels();
+  const [words, setWords] = useState<string | null>(null);
 
-  const [words, setWords] = useState('');
-
-  useEffect(() => {
-    adminApi.stepSettings<WebSearchStepSettings>('webSearch').then((v) => { setValue(v); setSaved(v); setWords(v.removalWords.join('\n')); }, (e) => setError(errText(e)));
-  }, []);
-
-  if (!value) return error ? <p className="gc-alert gc-alert--danger">{error}</p> : <EmptyState>Loading…</EmptyState>;
-  const parsedWords = [...new Set(words.split(/[\n,]/).map((w) => w.trim().toLowerCase()).filter(Boolean))];
-  const next = { ...value, removalWords: parsedWords };
-  const dirty = JSON.stringify(next) !== JSON.stringify(saved);
-  const save = async () => {
-    setBusy(true);
-    setError(null);
-    try {
-      const v = await adminApi.saveStepSettings('webSearch', next);
-      setValue(v);
-      setSaved(v);
-      setWords(v.removalWords.join('\n'));
-    } catch (e) {
-      setError(errText(e));
-    } finally {
-      setBusy(false);
-    }
-  };
+  if (!s.value || !s.saved) return <Loading error={s.error} />;
+  const value = s.value;
+  const text = words ?? value.removalWords.join('\n');
+  const next = { ...value, removalWords: [...new Set(text.split(/[\n,]/).map((w) => w.trim().toLowerCase()).filter(Boolean))] };
+  const dirty = JSON.stringify(next) !== JSON.stringify(s.saved);
+  const boardsOk = next.boards.every((b) => b.name.trim() && boardUrlOk(b.searchUrl));
+  const prompt = (key: 'companiesPrompt' | 'agenciesPrompt', title: string, intro: string) => (
+    <Section title={title} intro={intro}>
+      <PromptArea value={value[key]} onChange={(v) => s.setValue({ ...value, [key]: v })} minRows={12} />
+      <Placeholders list={WEB_SEARCH_PROMPT_PLACEHOLDERS} />
+      <p className="gc-muted" style={{ margin: 0, fontSize: 12 }}>An unused or empty field becomes "any".</p>
+    </Section>
+  );
 
   return (
     <div className="gc-stack">
-      <div className="gc-stack" style={{ gap: 8 }}>
-        <strong>AI prompt: find companies</strong>
-        <p className="gc-muted" style={{ margin: 0 }}>Sent once per run. Asks the AI for the companies, with their websites, most likely to hire the candidate. Used in every user's workflow.</p>
-        <textarea
-          className="admin-code__text admin-prompt"
-          value={value.companiesPrompt}
-          onChange={(e) => setValue({ ...value, companiesPrompt: e.target.value })}
-          spellCheck={false}
-          rows={Math.min(30, Math.max(12, value.companiesPrompt.split('\n').length + 1))}
-        />
-        <ul className="admin-placeholders">
-          {WEB_SEARCH_PROMPT_PLACEHOLDERS.map((p) => (
-            <li key={p.key}><code>{p.key}</code> <span className="gc-muted">{p.from}</span></li>
-          ))}
-        </ul>
-        <p className="gc-muted" style={{ margin: 0, fontSize: 12 }}>An unused or empty field becomes "any".</p>
-      </div>
-      <ModelSelect value={value.model} onChange={(model) => setValue({ ...value, model })} models={WEB_SEARCH_MODELS} defaultModel="" />
+      {prompt('companiesPrompt', 'AI prompt: find companies', '"Where to look" = Companies. Sent once per run. Asks the AI for the companies, with their websites, most likely to hire the candidate.')}
+      {prompt('agenciesPrompt', 'AI prompt: find recruitment agencies', '"Where to look" = Recruitment agencies. Sent once per run. Asks the AI for the agencies, with their websites, that recruit for this kind of job.')}
+      <ModelSelect value={value.model} onChange={(model) => s.setValue({ ...value, model })} models={ai.models} defaultModel={ai.defaultModel} />
       <ul className="admin-ticks">
-        <li>
-          <label>
-            <input type="checkbox" checked={value.webSearch} onChange={() => setValue({ ...value, webSearch: !value.webSearch })} />
-            <span>Web search <span className="gc-muted">— lets ChatGPT search the web for this call</span></span>
-          </label>
-        </li>
+        <Tick label="Web search" hint="lets ChatGPT search the web for these calls" checked={value.webSearch} onChange={(webSearch) => s.setValue({ ...value, webSearch })} />
       </ul>
-      <div className="gc-stack" style={{ gap: 8 }}>
-        <strong>Website scan: link removal words</strong>
-        <p className="gc-muted" style={{ margin: 0 }}>A link is removed when its address contains any of these words. One per line.</p>
-        <textarea
-          className="admin-code__text admin-prompt"
-          value={words}
-          onChange={(e) => setWords(e.target.value)}
-          spellCheck={false}
-          rows={12}
-        />
-      </div>
-      {error && <p className="gc-alert gc-alert--danger">{error}</p>}
-      <div className="gc-row">
-        <Button variant="primary" onClick={() => void save()} disabled={!dirty || busy}>{busy ? 'Saving…' : 'Save'}</Button>
-        {dirty && <Button onClick={() => { setValue(saved); setWords(saved!.removalWords.join('\n')); }}>Cancel</Button>}
-      </div>
+      <Section title="Website scan: link removal words" intro="A link is removed when its address contains any of these words. One per line.">
+        <textarea className="admin-code__text admin-prompt" value={text} onChange={(e) => setWords(e.target.value)} spellCheck={false} rows={12} />
+      </Section>
+      <BoardsEditor value={value.boards} onChange={(boards) => s.setValue({ ...value, boards })} />
+      {!boardsOk && <p className="gc-alert gc-alert--danger">Every job board needs a name and a valid search URL.</p>}
+      <SaveRow
+        dirty={dirty}
+        busy={s.busy || !boardsOk}
+        error={s.error}
+        onSave={() => void s.save(next).then(() => setWords(null))}
+        onCancel={() => { s.cancel(); setWords(null); }}
+      />
     </div>
   );
 }
@@ -174,6 +139,7 @@ export function VerifySettings() {
       <p className="gc-muted" style={{ margin: 0 }}>
         Used by both Job verification steps (Web search and Database search), in every user's workflow. One word or phrase per line, any letter case.
         A page is kept when it loads, is a job advert and has an apply form, Apply button or apply email. The job title and location of the run are looked for too.
+        Then the jobs to apply to are chosen by the user's Dashboard "Which jobs to apply to" option.
       </p>
       {VERIFY_WORD_LISTS.map(({ key, label, hint }) => (
         <div key={key} className="gc-stack" style={{ gap: 8 }}>

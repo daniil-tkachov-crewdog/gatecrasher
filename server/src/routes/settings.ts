@@ -1,40 +1,25 @@
-// /api/settings — Settings tab (Workflow step settings, AI connectors, Email Connector).
-// Ported from Job Spammer core/workflow/workflowSettings.ts, core/ai/aiSettings.ts, core/account/createAccountSettings.ts,
-// core/email/emailConnector.ts. Secrets are encrypted at rest and never returned to the browser.
+// /api/settings — Settings tab: Applications (the user's own account email / password, CV retention, SMTP server),
+// Where to look, Email Connector. Workflow rules, prompts and AI models are admin settings (/api/admin).
+// Secrets are encrypted at rest and never returned to the browser.
 import type { FastifyPluginAsync, FastifyRequest } from 'fastify';
-import { checkAiKey, maskSecret } from '@gatecrasher/scripts/shared';
-import { DEFAULTS, TEXT_SETTINGS, describeSettingsChange, type SettingsSections } from '@gatecrasher/scripts/settings';
+import { DEFAULTS, describeSettingsChange, type SettingsSections } from '@gatecrasher/scripts/settings';
 import { describeImapError, fetchInbox, resolveImapServer } from '@gatecrasher/scripts/email';
-import type {
-  AiConnectorInfo,
-  CreateAccountSettings,
-  EmailConnectorInfo,
-  EmailProvider,
-  WorkflowTextSetting,
-} from '@gatecrasher/scripts/contracts';
+import type { ApplicationsSettings, CreateAccountSettings, EmailConnectorInfo, EmailProvider } from '@gatecrasher/scripts/contracts';
 import { userStore, type UserStore } from '../lib/store.js';
 
 type Body = Record<string, unknown>;
 const body = (req: FastifyRequest): Body => (req.body && typeof req.body === 'object' ? (req.body as Body) : {});
 const text = (v: unknown): string => (typeof v === 'string' ? v : '');
 
-/** Workflow step sections saved as-is from the browser (after normalisation). */
-const SIMPLE = { 'entry-data': 'entry_data', 'candidate-data': 'candidate_data', 'form-fields': 'form_fields', 'pdf-cv': 'pdf_cv', filter: 'filter', 'job-source': 'job_source', apply: 'apply' } as const;
-
 async function createAccountInfo(s: UserStore): Promise<CreateAccountSettings> {
   const v = await s.get('create_account');
   return { ...v, hasPassword: await s.hasSecret('site_password') };
 }
 
-const aiInfo = (v: SettingsSections['ai_connector']): AiConnectorInfo => ({
-  keyName: v.keyName,
-  maskedKey: v.maskedKey,
-  status: v.status,
-  ...(v.message ? { message: v.message } : {}),
-  model: v.model,
-  models: v.models,
-  webSearch: v.webSearch,
-});
+async function applicationsInfo(s: UserStore): Promise<ApplicationsSettings> {
+  const [account, pdfCv, apply] = await Promise.all([createAccountInfo(s), s.get('pdf_cv'), s.get('apply')]);
+  return { account, pdfCv, apply };
+}
 
 async function emailInfo(s: UserStore, v?: SettingsSections['email_connector']): Promise<EmailConnectorInfo> {
   const e = v ?? (await s.get('email_connector'));
@@ -72,104 +57,46 @@ export const settingsRoutes: FastifyPluginAsync = async (app) => {
   app.addHook('preHandler', app.requireAuth);
   const store = (req: FastifyRequest) => userStore(app.supabase!, req.user!.id);
 
-  // ---------- Workflow ----------
-  app.get('/workflow', async (req) => {
-    const s = store(req);
-    const [entryData, candidateData, formFields, pdfCv, filter, jobSource, texts, aiOptions, createAccount, apply, dashboard] = await Promise.all([
-      s.get('entry_data'),
-      s.get('candidate_data'),
-      s.get('form_fields'),
-      s.get('pdf_cv'),
-      s.get('filter'),
-      s.get('job_source'),
-      s.get('text_settings'),
-      s.get('ai_options'),
-      createAccountInfo(s),
-      s.get('apply'),
-      s.get('dashboard'),
-    ]);
-    return { entryData, candidateData, formFields, pdfCv, filter, jobSource: jobSource.source, texts, aiOptions, createAccount, apply, searchProcess: dashboard.searchProcess ?? 'ai' };
-  });
+  // ---------- Applications ----------
+  app.get('/applications', async (req) => applicationsInfo(store(req)));
 
-  for (const [path, section] of Object.entries(SIMPLE)) {
-    app.put(`/workflow/${path}`, async (req) => {
-      const s = store(req);
-      const saved = await s.put(section, section === 'job_source' ? { source: body(req).source } : body(req));
-      const d = describeSettingsChange(section, saved);
-      await s.log(d.message, d.details);
-      return section === 'job_source' ? (saved as SettingsSections['job_source']).source : saved;
-    });
-  }
-
-  /** Text setting (prompt / query) + optional model and web search of that step. */
-  app.put<{ Params: { key: string } }>('/workflow/text/:key', async (req, reply) => {
-    const key = req.params.key as WorkflowTextSetting;
-    if (!(key in TEXT_SETTINGS)) return reply.code(404).send({ error: 'Unknown setting' });
-    const s = store(req);
-    const b = body(req);
-    const label = TEXT_SETTINGS[key].label;
-    let value: string | undefined;
-    if (typeof b.value === 'string') {
-      const texts = await s.get('text_settings');
-      value = (await s.put('text_settings', { ...texts, [key]: b.value }))[key];
-      await s.log(`Workflow settings saved: ${label}`, value);
-    }
-    let aiOptions;
-    if (b.aiOptions && typeof b.aiOptions === 'object') {
-      const all = await s.get('ai_options');
-      aiOptions = (await s.put('ai_options', { ...all, [key]: b.aiOptions }))[key];
-      const search = aiOptions.webSearch === null ? 'AI connectors default' : aiOptions.webSearch ? 'on' : 'off';
-      await s.log(`Workflow settings saved: ${label} model`, `Model: ${aiOptions.model || 'AI connectors default'}; web search: ${search}`);
-    }
-    return { value, aiOptions };
-  });
-
-  app.put('/workflow/create-account', async (req) => {
+  /** Website account email / password. `password` empty = keep the saved one. */
+  app.put('/applications/account', async (req) => {
     const s = store(req);
     const b = body(req);
     const password = text(b.password);
     if (password) await s.putSecret('site_password', password);
-    const saved = await s.put('create_account', { enabled: b.enabled, email: b.email, generatePassword: b.generatePassword, codeWaitSec: b.codeWaitSec });
+    const saved = await s.put('create_account', { email: b.email, generatePassword: b.generatePassword });
     const d = describeSettingsChange('create_account', saved, password ? 'new password stored' : 'password unchanged');
     await s.log(d.message, d.details);
-    return createAccountInfo(s);
+    return applicationsInfo(s);
   });
 
-  // ---------- AI connectors ----------
-  app.get('/ai', async (req) => aiInfo(await store(req).get('ai_connector')));
-
-  /** `apiKey` empty = keep the saved key and only update name / model / web search. A new key is checked right away. */
-  app.put('/ai', async (req) => {
+  app.put('/applications/cv', async (req) => {
     const s = store(req);
-    const b = body(req);
-    const prev = await s.get('ai_connector');
-    const newKey = text(b.apiKey).trim();
-    const next = {
-      ...prev,
-      keyName: text(b.keyName).trim(),
-      model: typeof b.model === 'string' ? b.model : prev.model,
-      webSearch: typeof b.webSearch === 'boolean' ? b.webSearch : prev.webSearch,
-    };
-    if (!newKey && !prev.maskedKey) return aiInfo(await s.put('ai_connector', { ...DEFAULTS.ai_connector, keyName: next.keyName }));
-    if (newKey) {
-      await s.putSecret('ai_api_key', newKey);
-      Object.assign(next, { maskedKey: maskSecret(newKey) }, await checkAiKey(newKey));
-    }
-    const saved = await s.put('ai_connector', next);
-    await s.log(
-      `AI connector saved: "${saved.keyName || 'Unnamed key'}"`,
-      [newKey ? 'New API key stored' : 'Key unchanged', `Model: ${saved.model || 'not chosen'}`, `Web search: ${saved.webSearch ? 'on' : 'off'}`].join('\n'),
-    );
-    if (newKey) await s.log(saved.status === 'connected' ? 'AI connector: OpenAI connection OK' : `AI connector: ${saved.message}`, saved.status === 'connected' ? `${saved.models.length} models available` : '');
-    return aiInfo(saved);
+    const saved = await s.put('pdf_cv', body(req));
+    const d = describeSettingsChange('pdf_cv', saved);
+    await s.log(d.message, d.details);
+    return applicationsInfo(s);
   });
 
-  /** Re-checks the saved key (also refreshes the model list). */
-  app.post('/ai/check', async (req) => {
+  app.put('/applications/smtp', async (req) => {
     const s = store(req);
-    const prev = await s.get('ai_connector');
-    const result = await checkAiKey(await s.getSecret('ai_api_key'));
-    return aiInfo(await s.put('ai_connector', { ...prev, ...result }));
+    const saved = await s.put('apply', body(req));
+    const d = describeSettingsChange('apply', saved);
+    await s.log(d.message, d.details);
+    return applicationsInfo(s);
+  });
+
+  // ---------- Where to look (Dashboard) ----------
+  app.get('/job-source', async (req) => (await store(req).get('job_source')).source);
+
+  app.put('/job-source', async (req) => {
+    const s = store(req);
+    const saved: SettingsSections['job_source'] = await s.put('job_source', { source: body(req).source });
+    const d = describeSettingsChange('job_source', saved);
+    await s.log(d.message, d.details);
+    return saved.source;
   });
 
   // ---------- Email Connector ----------

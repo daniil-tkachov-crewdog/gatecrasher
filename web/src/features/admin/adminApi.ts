@@ -42,6 +42,15 @@ export interface StepScript {
   saved: { code: string; savedAt: string } | null;
 }
 
+/** The server's AI key (AI_API_KEY), masked, with the last check. */
+export interface AdminAiInfo {
+  keySet: boolean;
+  maskedKey: string;
+  status: 'missing' | 'checking' | 'connected' | 'invalid' | 'unverified';
+  message: string;
+  models: string[];
+}
+
 const put = <T>(path: string, body: unknown) => call<T>(path, { method: 'PUT', body: JSON.stringify(body) });
 
 export const adminApi = {
@@ -49,6 +58,8 @@ export const adminApi = {
     call<{ token: string; expiresAt: number }>('/login', { method: 'POST', body: JSON.stringify({ username, password }) }),
   me: () => call<{ username: string }>('/me'),
   users: () => call<AdminUser[]>('/users'),
+  ai: () => call<AdminAiInfo>('/ai'),
+  checkAi: () => call<AdminAiInfo>('/ai/check', { method: 'POST' }),
   stepSettings: <T>(step: string) => call<T>(`/workflow/${step}/settings`),
   saveStepSettings: <T>(step: string, value: T) => put<T>(`/workflow/${step}/settings`, value),
   stepScripts: (step: string) => call<StepScript[]>(`/workflow/${step}/scripts`),

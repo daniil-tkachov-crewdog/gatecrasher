@@ -3,11 +3,19 @@ import fastifyStatic from '@fastify/static';
 import { config } from './config.js';
 import { apiRoutes } from './routes/api.js';
 import { authPlugin } from './plugins/auth.js';
+import { failInterruptedRuns } from './lib/workflow.js';
 
 export async function buildApp() {
   const app = Fastify({ logger: { level: config.logLevel }, trustProxy: true });
 
   await app.register(authPlugin);
+
+  // Runs cut off by the last restart are marked failed (their state lived in the old process's memory).
+  app.addHook('onReady', async () => {
+    if (!app.supabase) return;
+    const n = await failInterruptedRuns(app.supabase);
+    if (n) app.log.warn({ runs: n }, 'marked workflow runs interrupted by a restart as failed');
+  });
   await app.register(apiRoutes, { prefix: '/api' });
 
   // Web app: hashed assets cached forever, everything else revalidated.

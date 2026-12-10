@@ -110,7 +110,7 @@ export function DatabasePage() {
               <th style={{ width: 56 }}>
                 <input type="checkbox" aria-label="Select all" checked={allTicked} disabled={!rows.length} onChange={() => setSelected(allTicked ? new Set() : new Set(rows.map((r) => r.id)))} />
               </th>
-              <th>Company name</th>
+              <th>Name</th>
               <th>Website</th>
               <th>Career page</th>
               <th style={{ width: 130 }}>Jobs</th>

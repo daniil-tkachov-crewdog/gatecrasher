@@ -5,7 +5,7 @@ import { decryptSecret, encryptSecret } from '@gatecrasher/scripts/shared';
 import { resolveSection, type SettingsSection, type SettingsSections } from '@gatecrasher/scripts/settings';
 import { config } from '../config.js';
 
-export type SecretKind = 'ai_api_key' | 'email_password' | 'site_password';
+export type SecretKind = 'email_password' | 'site_password';
 
 export class HttpError extends Error {
   constructor(readonly statusCode: number, message: string) {

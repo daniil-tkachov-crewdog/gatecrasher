@@ -2,6 +2,8 @@
 // Login returns a signed, expiring token; every other route needs it as `Authorization: Bearer <token>`.
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify';
+import { checkAiKey, maskSecret, type AiConnectionStatus } from '@gatecrasher/scripts/shared';
+import { WEB_SEARCH_MODELS } from '@gatecrasher/scripts/contracts';
 import { config } from '../config.js';
 import { ADMIN_STEPS, STEP_SCRIPTS, getStepScripts, getStepSettings, saveStepScript, saveStepSettings, type AdminStep } from '../lib/admin-store.js';
 
@@ -80,6 +82,21 @@ export const adminRoutes: FastifyPluginAsync = async (app) => {
   );
 
   app.get('/me', { preHandler: requireAdmin }, async () => ({ username: config.adminUsername }));
+
+  /** The server's AI key (AI_API_KEY) as the admin sees it: masked, with the last check. */
+  let aiCheck: { status: AiConnectionStatus; message: string; models: string[] } | null = null;
+  const aiInfo = () => ({
+    keySet: !!config.aiApiKey,
+    maskedKey: config.aiApiKey ? maskSecret(config.aiApiKey) : '',
+    status: config.aiApiKey ? (aiCheck?.status ?? 'unverified') : ('missing' as AiConnectionStatus),
+    message: aiCheck?.message ?? '',
+    models: aiCheck?.models.length ? aiCheck.models : WEB_SEARCH_MODELS,
+  });
+  app.get('/ai', { preHandler: requireAdmin }, async () => aiInfo());
+  app.post('/ai/check', { preHandler: requireAdmin }, async () => {
+    aiCheck = await checkAiKey(config.aiApiKey);
+    return aiInfo();
+  });
 
   const stepOf = (req: FastifyRequest<{ Params: { step: string } }>, reply: FastifyReply): AdminStep | null => {
     if (!app.supabase) return void reply.code(503).send({ error: 'Supabase is not configured on the server' }), null;

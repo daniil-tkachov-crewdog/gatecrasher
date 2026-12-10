@@ -1,9 +1,9 @@
-// Settings tab: menu of sections (Workflow, Email Connector, Personal Information, Storage); each opens on its own route.
+// Settings tab: menu of sections (Applications, Email Connector, Personal Information, Storage); each opens on its own route.
 import { Link } from 'react-router-dom';
 import { Icon, PageHeader } from '@gatecrasher/design';
 
 const MENU = [
-  { to: 'workflow', label: 'Workflow', description: 'How the app finds jobs, generates CVs and applies.' },
+  { to: 'applications', label: 'Applications', description: 'Website account login, CV retention and email applications.' },
   { to: 'email', label: 'Email Connector', description: 'Mailbox used for verification emails.' },
   { to: 'personal', label: 'Personal Information', description: 'Answers to personal questions in application forms.' },
   { to: 'storage', label: 'Storage', description: 'Workflow reports and website accounts.' },
