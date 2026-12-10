@@ -22,7 +22,7 @@ import type { JobAdvert, StepLog, WorkflowContext } from '../../pipeline/types';
 import { buildAccountContext, findSiteAccount, generatePassword, recordAccount, withPassword, type AccountContext } from './create-account';
 import { isPageTimeout, PAGE_LOAD_MS, recoverPage, withTimeout } from '../../shared/page-timeouts';
 import { formBlockers, judgeConfirmation, snapshot, waitForConfirmation } from './confirmation';
-import { describeAction, describeFields, readFormPage, readFullText, runAction, waitForPage, type FormAction, type FormPage } from './form-page';
+import { describeAction, describeFields, readFormPage, readFullText, runAction, waitForPage, type FormAction, type FormField, type FormPage } from './form-page';
 import { applicationAddress, parseApplicationEmail, sendEmailApplication, smtpServer, COVER_LETTER_FORMAT } from './send-email-application';
 import { waitForVerificationEmail } from './wait-for-verification-email';
 
@@ -46,7 +46,11 @@ HARD RULES OF THE APP (override everything above):
   actions is only allowed for "needs_user", "cannot_apply", "account_wall", "await_email" and "apply_by_email".
 - If the page still shows the form (or did not move on after the last try), something is missing: find it (empty
   required fields, unticked required boxes, error messages, a missing CV file, a button lower on the page) and fix it.
-- "upload_cv" only on a file / attach / upload field of the CV, never on a text field.`;
+- "upload_cv" only on a file / attach / upload field of the CV, never on a text field.
+- "id" is ALWAYS one of the ids listed in the fields above (e1, e2, ...). Never make up an id or use a field name.
+- A dropdown or a field that suggests values while typing (location, country, school...): "select" with the option text
+  as it appears; the app opens the list and picks it. If an earlier try said "Option ... not found; the options are",
+  answer with one of those options exactly.`;
 const MAX_HISTORY_LINES = 60;
 const MAX_DESCRIPTION_CHARS = 12_000;
 
@@ -108,6 +112,30 @@ export function parseFormAnswer(output: string): FormAnswer {
     account,
     actions,
   };
+}
+
+/**
+ * The AI sometimes answers with a made-up id ("full_name", "cv_upload", "name") instead of the e-id it was given. The
+ * script maps it to the real field: a CV upload goes to the CV / resume file field; anything else to the one field
+ * whose label holds all the words of the made-up id. Unknown → the action stays as it is (and fails with that id).
+ */
+export function resolveActionId(a: FormAction, fields: FormField[]): FormAction {
+  if (!('id' in a) || !a.id || /^e\d+$/.test(a.id) && fields.some((f) => f.id === a.id)) return a;
+  const isFile = (f: FormField) => f.kind === 'file' || /\b(attach|upload|resume|cv)\b/i.test(f.label) && f.kind === 'button';
+  if (a.type === 'upload_cv') {
+    const files = fields.filter(isFile);
+    const cv = files.find((f) => /cv|resume|résumé|curriculum/i.test(f.label)) ?? files[0];
+    return cv ? { ...a, id: cv.id } : a;
+  }
+  const words = a.id
+    .toLowerCase()
+    .replace(/([a-z])([A-Z])/g, '$1 $2')
+    .split(/[^a-z0-9]+/)
+    .filter((w) => w && !['field', 'input', 'id', 'the', 'your'].includes(w));
+  if (!words.length) return a;
+  const wantButton = a.type === 'click';
+  const candidates = fields.filter((f) => ((f.kind === 'button' || f.kind === 'link') === wantButton || a.type === 'choose') && words.every((w) => f.label.toLowerCase().includes(w)));
+  return candidates.length ? { ...a, id: candidates[0]!.id } : a;
 }
 
 /** Personal Information for the prompt: fields ticked by the admin; empty ones are sent as "" so the AI decides them. */
@@ -507,8 +535,9 @@ export async function applyToJob(ctx: WorkflowContext, job: JobAdvert, cv: CvFil
           let actionError = '';
           const before = await snapshot(page);
           beforeLastActions = before;
-          for (const a of answer.actions) {
+          for (const raw of answer.actions) {
             if (ctx.signal.aborted) return stopped();
+            const a = resolveActionId(raw, form.fields);
             try {
               await runAction(page, a, { value: (v) => withPassword(v, account), cvPath: file.path, jobUrl: job.url });
               done.push(describeAction(a, form.fields));

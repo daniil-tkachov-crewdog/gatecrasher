@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { applicationAddress, describeAction, formBlockers, judgeConfirmation, parseApplicationEmail, parseFormAnswer, smtpServer } from '../index';
+import { applicationAddress, describeAction, formBlockers, resolveActionId, judgeConfirmation, parseApplicationEmail, parseFormAnswer, smtpServer } from '../index';
 
 describe('fill the application form', () => {
   it('parses the AI answer for a page', () => {
@@ -60,6 +60,19 @@ describe('fill the application form', () => {
     expect(b.join('\n')).toContain('e3');
     expect(b.join('\n')).toContain('e4');
     expect(b.join('\n')).toContain('e5');
+  });
+
+  it('maps a made-up field id to the real field', () => {
+    const fields = [
+      { id: 'e1', kind: 'text', label: 'Full name', details: 'required, empty' },
+      { id: 'e2', kind: 'file', label: 'Resume/CV', details: 'no file' },
+      { id: 'e3', kind: 'button', label: 'Submit application', details: '' },
+    ];
+    expect(resolveActionId({ type: 'fill', id: 'full_name', value: 'Ann' }, fields)).toEqual({ type: 'fill', id: 'e1', value: 'Ann' });
+    expect(resolveActionId({ type: 'upload_cv', id: 'cv_upload' }, fields)).toEqual({ type: 'upload_cv', id: 'e2' });
+    expect(resolveActionId({ type: 'click', id: 'submit' }, fields)).toEqual({ type: 'click', id: 'e3' });
+    expect(resolveActionId({ type: 'fill', id: 'e1', value: 'x' }, fields)).toEqual({ type: 'fill', id: 'e1', value: 'x' });
+    expect(resolveActionId({ type: 'fill', id: 'company', value: 'x' }, fields)).toEqual({ type: 'fill', id: 'company', value: 'x' });
   });
 
   it('never shows the password in the history', () => {

@@ -40,6 +40,16 @@ const call = <T>(p: Promise<T>, what = 'Page action'): Promise<T> => withTimeout
 // Runs in a frame: marks and describes form controls first, then buttons and links. Arg: [first id number, limits].
 const READ_FIELDS_JS = `([start, maxFields, maxLinks]) => {
   let n = start
+  // Every element matching sel, inside open shadow roots too (SmartRecruiters, Workday and other web-component forms).
+  const deepAll = (sel) => {
+    const out = []
+    const walk = (root) => {
+      for (const el of root.querySelectorAll(sel)) out.push(el)
+      for (const el of root.querySelectorAll('*')) if (el.shadowRoot) walk(el.shadowRoot)
+    }
+    walk(document)
+    return out
+  }
   const txt = (s) => String(s || '').replace(/\\s+/g, ' ').trim()
   const vis = (el) => {
     const r = el.getBoundingClientRect()
@@ -48,13 +58,13 @@ const READ_FIELDS_JS = `([start, maxFields, maxLinks]) => {
     return cs.visibility !== 'hidden' && cs.display !== 'none' && cs.opacity !== '0'
   }
   const labelFor = (el) => {
-    if (el.id) { try { const l = document.querySelector('label[for="' + CSS.escape(el.id) + '"]'); if (l) return l } catch {} }
+    if (el.id) { try { const l = el.getRootNode().querySelector('label[for="' + CSS.escape(el.id) + '"]'); if (l) return l } catch {} }
     return el.closest('label')
   }
   const labelOf = (el) => {
     const parts = []
     const lb = el.getAttribute('aria-labelledby')
-    if (lb) parts.push(lb.split(/\\s+/).map((id) => (document.getElementById(id) || {}).innerText || '').join(' '))
+    if (lb) parts.push(lb.split(/\\s+/).map((id) => { const r = el.getRootNode(); return ((r.getElementById ? r.getElementById(id) : null) || document.getElementById(id) || {}).innerText || '' }).join(' '))
     const l = labelFor(el)
     if (l) parts.push(l.innerText)
     parts.push(el.getAttribute('aria-label') || '', el.getAttribute('placeholder') || '', el.getAttribute('title') || '')
@@ -70,7 +80,7 @@ const READ_FIELDS_JS = `([start, maxFields, maxLinks]) => {
     const lg = fs && fs.querySelector('legend')
     return txt((lg ? txt(lg.innerText) + ': ' : '') + parts.join(' ')).slice(0, 220)
   }
-  for (const el of document.querySelectorAll('[data-gc-id]')) el.removeAttribute('data-gc-id')
+  for (const el of deepAll('[data-gc-id]')) el.removeAttribute('data-gc-id')
   const out = []
   const add = (el, kind, label, d) => {
     const id = 'e' + (++n)
@@ -78,7 +88,7 @@ const READ_FIELDS_JS = `([start, maxFields, maxLinks]) => {
     out.push({ id, kind, label, details: d.filter(Boolean).join(', ') })
   }
   const CONTROLS = 'input, textarea, select, [contenteditable="true"], [role=combobox], [role=radio], [role=checkbox], [role=switch], [role=option], [role=listbox], [role=textbox]'
-  for (const el of document.querySelectorAll(CONTROLS)) {
+  for (const el of deepAll(CONTROLS)) {
     if (out.length >= maxFields) break
     const tag = el.tagName.toLowerCase()
     const type = (el.getAttribute('type') || '').toLowerCase()
@@ -112,7 +122,7 @@ const READ_FIELDS_JS = `([start, maxFields, maxLinks]) => {
     add(el, kind, label, d)
   }
   let links = 0
-  for (const el of document.querySelectorAll('button, a[href], [role=button], [role=link], [role=tab], [role=menuitem], input[type=submit], input[type=button]')) {
+  for (const el of deepAll('button, a[href], [role=button], [role=link], [role=tab], [role=menuitem], input[type=submit], input[type=button]')) {
     if (out.length >= maxFields) break
     if (el.hasAttribute('data-gc-id') || !vis(el)) continue
     const tag = el.tagName.toLowerCase()
@@ -128,6 +138,20 @@ const READ_FIELDS_JS = `([start, maxFields, maxLinks]) => {
   return { fields: out, next: n }
 }`;
 
+// The page's visible text, with the text inside open shadow roots (web-component forms) added.
+const DEEP_TEXT = `(() => {
+  const parts = [document.body ? document.body.innerText : '']
+  const walk = (root) => {
+    for (const el of root.querySelectorAll('*')) {
+      if (!el.shadowRoot) continue
+      for (const c of el.shadowRoot.children) if (c.innerText) parts.push(c.innerText)
+      walk(el.shadowRoot)
+    }
+  }
+  try { walk(document) } catch {}
+  return parts.join('\\n')
+})()`;
+
 // Runs in the main frame: title, headings, error messages and the visible text.
 const READ_SUMMARY_JS = `(max) => {
   const txt = (s) => String(s || '').replace(/[ \\t]+/g, ' ').replace(/\\n\\s*\\n+/g, '\\n').trim()
@@ -135,10 +159,11 @@ const READ_SUMMARY_JS = `(max) => {
   const heads = [...document.querySelectorAll('h1, h2, h3')].filter(vis).map((h) => txt(h.innerText)).filter(Boolean).slice(0, 12)
   const errs = [...document.querySelectorAll('[role=alert], [aria-live=assertive], .error, .errors, .invalid-feedback, .field-error, [class*="error-message"], [class*="errorMessage"]')]
     .filter(vis).map((e) => txt(e.innerText)).filter(Boolean).slice(0, 12)
-  return { title: document.title, heads, errs, text: txt(document.body ? document.body.innerText : '').slice(0, max) }
+  return { title: document.title, heads, errs, text: txt(${DEEP_TEXT}).slice(0, max) }
 }`;
 
-const FULL_TEXT_JS = `() => String(document.body ? document.body.innerText : '').replace(/[ \\t]+/g, ' ').replace(/\\n\\s*\\n+/g, '\\n').trim()`;
+// An expression (not a function): evaluate() returns its value.
+const FULL_TEXT_JS = `String(${DEEP_TEXT}).replace(/[ \\t]+/g, ' ').replace(/\\n\\s*\\n+/g, '\\n').trim()`;
 
 /** An element handle found by frame.$ (no DOM types: the server compiles without the DOM lib). */
 type El = NonNullable<Awaited<ReturnType<Frame['$']>>>;
@@ -228,7 +253,71 @@ async function click(el: El): Promise<void> {
   }
 }
 
-async function fill(page: Page, el: El, value: string): Promise<void> {
+// Runs in a frame: the visible options of an open dropdown / autocomplete list (react-select, Lever location,
+// Google Places, ARIA listboxes...), each marked with data-gc-opt so it can be clicked.
+const OPTIONS_JS = `() => {
+  const vis = (el) => { const r = el.getBoundingClientRect(); const cs = getComputedStyle(el); return r.width > 0 && r.height > 0 && cs.visibility !== 'hidden' && cs.display !== 'none' }
+  const SEL = '[role=option], [role=listbox] li, .select__option, [class*="select__option"], [class*="-option"], .dropdown-results > *, .dropdown-location, [class*="suggestion"] li, [class*="suggestion-item"], [class*="autocomplete"] li, [class*="Autocomplete"] li, .pac-item, ul[class*="results"] li, [class*="menu"] [class*="option"]'
+  for (const el of document.querySelectorAll('[data-gc-opt]')) el.removeAttribute('data-gc-opt')
+  const out = []
+  for (const el of document.querySelectorAll(SEL)) {
+    if (!vis(el) || el.getAttribute('aria-disabled') === 'true') continue
+    const text = (el.innerText || el.textContent || '').replace(/\\s+/g, ' ').trim()
+    if (!text || text.length > 300 || out.some((o) => o.text === text)) continue
+    el.setAttribute('data-gc-opt', String(out.length))
+    out.push({ i: out.length, text })
+    if (out.length >= 80) break
+  }
+  return out
+}`;
+
+type Option = { i: number; text: string };
+
+/** The best option for a value: same text, then starts with it, then contains it, then the value contains the option. */
+export function pickOption(options: Option[], value: string): Option | null {
+  const v = value.toLowerCase().replace(/\s+/g, ' ').trim();
+  if (!v) return null;
+  const t = (o: Option) => o.text.toLowerCase();
+  return (
+    options.find((o) => t(o) === v) ??
+    options.find((o) => t(o).startsWith(v)) ??
+    options.find((o) => t(o).includes(v)) ??
+    options.find((o) => o.text.length >= 2 && v.includes(t(o))) ??
+    null
+  );
+}
+
+/** Reads the open options in the field's frame (and the page, where portals render menus). */
+async function openOptions(page: Page, frame: Frame): Promise<{ frame: Frame; options: Option[] }> {
+  for (const f of frame === page.mainFrame() ? [frame] : [frame, page.mainFrame()]) {
+    const options = ((await withTimeout(f.evaluate(`(${OPTIONS_JS})()`), ACTION_TIMEOUT_MS, 'Read the options').catch(() => [])) ?? []) as Option[];
+    if (options.length) return { frame: f, options };
+  }
+  return { frame, options: [] };
+}
+
+async function clickOption(frame: Frame, o: Option): Promise<void> {
+  await call(frame.locator(`[data-gc-opt="${o.i}"]`).first().click({ timeout: ACTION_TIMEOUT_MS }), 'Pick the option');
+}
+
+/** A text field that suggests values while typing (combobox / autocomplete). */
+const isAutocomplete = (el: El) =>
+  call(
+    el.evaluate((e) => {
+      const role = e.getAttribute('role') || '';
+      const cls = String((e as Dom).className || '') + ' ' + String(e.parentElement ? (e.parentElement as Dom).className || '' : '');
+      return (
+        role === 'combobox' ||
+        !!e.getAttribute('aria-autocomplete') ||
+        e.getAttribute('aria-haspopup') === 'listbox' ||
+        !!e.getAttribute('aria-controls') ||
+        !!e.getAttribute('list') ||
+        /autocomplete|location|typeahead|select__input|combobox/i.test(cls)
+      );
+    }),
+  ).catch(() => false);
+
+async function fill(page: Page, el: El, value: string, frame?: Frame): Promise<void> {
   try {
     await call(el.fill(value, { timeout: ACTION_TIMEOUT_MS }), 'Fill');
   } catch {
@@ -236,9 +325,20 @@ async function fill(page: Page, el: El, value: string): Promise<void> {
     await call(page.keyboard.press('ControlOrMeta+A')).catch(() => undefined);
     await call(page.keyboard.insertText(value), 'Type');
   }
+  // Type-and-pick fields (Lever "Current location", Google Places, comboboxes): the value only counts once a
+  // suggestion is picked. Wait for the list and click the best match (or the first suggestion).
+  if (!frame || !(await isAutocomplete(el))) return;
+  for (let i = 0; i < 4; i++) {
+    await sleep(600);
+    const { frame: f, options } = await openOptions(page, frame);
+    if (!options.length) continue;
+    const best = pickOption(options, value) ?? options[0]!;
+    await clickOption(f, best);
+    return;
+  }
 }
 
-async function select(frame: Frame, el: El, value: string): Promise<void> {
+async function select(page: Page, frame: Frame, el: El, value: string): Promise<void> {
   if ((await tagOf(el)).startsWith('select:')) {
     const ok = await call(el.selectOption({ label: value }, { timeout: ACTION_TIMEOUT_MS }))
       .catch(() => call(el.selectOption(value, { timeout: ACTION_TIMEOUT_MS })))
@@ -253,13 +353,22 @@ async function select(frame: Frame, el: El, value: string): Promise<void> {
     await call(el.selectOption({ label }, { timeout: ACTION_TIMEOUT_MS }), 'Select');
     return;
   }
-  // Custom dropdown: open it, type to filter if it is a text box, then click the option.
+  // Custom dropdown (react-select, Greenhouse, Workday...): open it, read its options, click the best match. With no
+  // match, the error lists the options so the AI can answer with one of them next time.
   await click(el);
-  if ((await tagOf(el)).startsWith('input:')) await call(el.fill(value, { timeout: ACTION_TIMEOUT_MS })).catch(() => undefined);
-  await sleep(700);
-  const option = frame.getByRole('option', { name: value }).first();
-  if (await call(option.isVisible()).catch(() => false)) return call(option.click({ timeout: ACTION_TIMEOUT_MS }), 'Select');
-  await call(frame.getByText(value, { exact: false }).last().click({ timeout: ACTION_TIMEOUT_MS }), 'Select');
+  await sleep(600);
+  let { frame: f, options } = await openOptions(page, frame);
+  let best = pickOption(options, value);
+  if (!best && (await tagOf(el)).startsWith('input:')) {
+    // A searchable dropdown: type to filter, then read again.
+    await call(el.fill(value, { timeout: ACTION_TIMEOUT_MS })).catch(() => undefined);
+    await sleep(700);
+    ({ frame: f, options } = await openOptions(page, frame));
+    best = pickOption(options, value);
+  }
+  if (best) return clickOption(f, best);
+  await call(page.keyboard.press('Escape')).catch(() => undefined);
+  throw new Error(options.length ? `Option "${value}" not found; the options are: ${options.map((o) => `"${o.text}"`).join(', ').slice(0, 800)}` : `No options opened for "${value}"`);
 }
 
 async function check(el: El, value: boolean): Promise<void> {
@@ -325,9 +434,9 @@ export async function runAction(page: Page, a: FormAction, deps: ActionDeps): Pr
   const { el, frame } = await find(page, a.id);
   switch (a.type) {
     case 'fill':
-      return fill(page, el, deps.value(String(a.value ?? '')));
+      return fill(page, el, deps.value(String(a.value ?? '')), frame);
     case 'select':
-      return select(frame, el, String(a.value ?? ''));
+      return select(page, frame, el, String(a.value ?? ''));
     case 'check':
       return check(el, a.value !== false);
     case 'upload_cv':

@@ -12,7 +12,7 @@ import { defaultVerifySettings, type VerifyStepSettings } from '../../shared/con
 import { isPageTimeout, PAGE_LOAD_MS, PAGE_READ_MS, recoverPage, withTimeout } from '../../shared/page-timeouts';
 import { navigate, settle } from './browser-page';
 import type { EntryLists } from './entry-data';
-import { errText, titleMatcher } from './page-utils';
+import { errText, titleMatcher, titleMatchesRole } from './page-utils';
 
 const VERIFY_TIMEOUT_MS = PAGE_LOAD_MS;
 const MIN_ADVERT_SIGNALS = 2;
@@ -32,6 +32,8 @@ interface FrameScan {
   jobPosting: boolean;
   /** Employer named in the page's Google job data ('' if none). */
   employer: string;
+  /** The advert's own job title: Google job data title, else the main heading, else the page title. */
+  title: string;
   text: string;
 }
 
@@ -87,21 +89,25 @@ const SCAN_FN = `(cfg) => {
   const ld = [...document.querySelectorAll('script[type="application/ld+json"]')]
   const jobPosting = ld.some((s) => /"@type"\\s*:\\s*(\\[[^\\]]*)?"JobPosting"/.test(s.textContent || ''))
   let employer = ''
+  let postingTitle = ''
   const findEmployer = (o) => {
-    if (!o || typeof o !== 'object' || employer) return
+    if (!o || typeof o !== 'object') return
     if (Array.isArray(o)) { o.forEach(findEmployer); return }
     const org = o.hiringOrganization
-    if (org) employer = String((typeof org === 'string' ? org : org.name) || '').trim()
+    if (org && !employer) employer = String((typeof org === 'string' ? org : org.name) || '').trim()
+    if (!postingTitle && /JobPosting/.test(String(o['@type'])) && o.title) postingTitle = String(o.title).trim()
     if (o['@graph']) findEmployer(o['@graph'])
   }
   for (const s of ld) { try { findEmployer(JSON.parse(s.textContent || '')) } catch {} }
-  return { apply, advertWords, jobPosting, employer: employer.slice(0, 200), text: text.slice(0, 200000) }
+  const h1 = [...document.querySelectorAll('h1')].map((h) => (h.innerText || '').replace(/\s+/g, ' ').trim()).find((t) => t && t.length < 200) || ''
+  const title = (postingTitle || h1 || document.title || '').replace(/\s+/g, ' ').trim().slice(0, 200)
+  return { apply, advertWords, jobPosting, employer: employer.slice(0, 200), title, text: text.slice(0, 200000) }
 }`;
 
 async function scanFrames(frames: Frame[], s: VerifyStepSettings): Promise<FrameScan> {
   const mailboxes = s.applyEmailWords.map((w) => w.trim().toLowerCase()).filter((w) => /^[a-z0-9._-]+$/.test(w)).map(escapeRe).join('|') || '(?!)';
   const cfg = { button: phrasesRe(s.applyButtonWords), form: phrasesRe(s.applyFormWords), email: phrasesRe(s.applyEmailWords), advert: phrasesRe(s.jobAdvertWords), mailboxes };
-  const all: FrameScan = { apply: [], advertWords: [], jobPosting: false, employer: '', text: '' };
+  const all: FrameScan = { apply: [], advertWords: [], jobPosting: false, employer: '', title: '', text: '' };
   const end = Date.now() + PAGE_READ_MS;
   for (const [i, f] of frames.entries()) {
     const leftMs = end - Date.now();
@@ -114,6 +120,7 @@ async function scanFrames(frames: Frame[], s: VerifyStepSettings): Promise<Frame
     all.advertWords.push(...r.advertWords);
     all.jobPosting ||= r.jobPosting;
     all.employer ||= r.employer ?? '';
+    all.title ||= r.title ?? '';
     all.text += `\n${r.text}`;
   }
   const seen = new Set<string>();
@@ -173,8 +180,15 @@ export async function verifyJobs(ctx: WorkflowContext, jobs: JobAdvert[], lists:
         await drop(job, 'no apply form, button or email', why);
         continue;
       }
+      // The advert must be for the job searched: its own title has the role of one of the job titles (script check).
+      const advertTitle = scan.title || job.title;
+      if (!titleMatchesRole(lists.JOB_TITLE, advertTitle)) {
+        await drop(job, 'not the job searched', `Advert title: "${advertTitle || '(none)'}" — searched: ${lists.JOB_TITLE.join(', ')}`);
+        continue;
+      }
       // Job board adverts: the employer comes from the page's job data when it has one.
-      const verified = job.board && scan.employer ? { ...job, company: scan.employer } : job;
+      const withTitle = scan.title ? { ...job, title: scan.title } : job;
+      const verified = job.board && scan.employer ? { ...withTitle, company: scan.employer } : withTitle;
       kept.push(verified);
       await ctx.log.add('data', `Verified: ${verified.title || verified.url} — ${verified.company}`, `${verified.url}\n${why}\n${describe(scan.apply)}`);
     } catch (err) {

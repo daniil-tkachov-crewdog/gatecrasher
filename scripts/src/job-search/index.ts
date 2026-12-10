@@ -8,5 +8,5 @@ export { runDatabaseSearch, judgePage, wordsRe } from './functions/database-sear
 export { suggestJobTitles, parseTitles, jobTitlesPrompt } from './functions/suggest-job-titles';
 export { saveJobAdverts } from './functions/save-job-adverts';
 export { navigate, settle, collectLinks, readJobDescription } from './functions/browser-page';
-export { extractJson, titleMatcher, jobPostingOf, pageText, pageTitleOf, stepAi, aiLabel, errText } from './functions/page-utils';
+export { extractJson, titleMatcher, titleMatchesRole, jobPostingOf, pageText, pageTitleOf, stepAi, aiLabel, errText } from './functions/page-utils';
 export type * from './types';

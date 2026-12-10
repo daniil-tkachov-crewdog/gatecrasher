@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { boardSearchUrl, dropBanned, getEntryData, judgePage, parseCompanies, parseTitles, pickBoardAdverts, titleMatcher } from '../index';
+import { boardSearchUrl, dropBanned, getEntryData, judgePage, parseCompanies, parseTitles, pickBoardAdverts, titleMatcher, titleMatchesRole } from '../index';
 import { ADMIN_DEFAULTS } from '../../settings/defaults';
 import type { SearchCriteria } from '../../shared/contracts';
 
@@ -43,6 +43,17 @@ describe('workflow steps', () => {
       'https://lbg.wd3.myworkdayjobs.com/lbg_Careers',
       '',
     ]);
+  });
+
+  it('keeps only adverts for the role searched', () => {
+    const ok = (t: string) => titleMatchesRole(['Web designer'], t);
+    expect(ok('Digital Designer (3 days/week)')).toBe(true);
+    expect(ok('Director of Product Design')).toBe(true);
+    expect(ok('Web Designer')).toBe(true);
+    expect(ok('Senior Full Stack Software Engineer')).toBe(false);
+    expect(ok('Product Manager')).toBe(false);
+    expect(ok('Privacy Notice')).toBe(false);
+    expect(titleMatchesRole(['Frontend developer'], 'Senior Front-end Developer')).toBe(true);
   });
 
   it('title matcher needs every meaningful word', () => {

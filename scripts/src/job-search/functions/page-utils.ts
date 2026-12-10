@@ -120,6 +120,29 @@ export function titleMatcher(jobTitle: string): (text: string) => number {
 }
 
 
+/** A word's stem for role matching: designer / design / designing → "design"; developer → "develop"; engineers → "engineer". */
+export function roleStem(word: string): string {
+  const w = word.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
+  if (w.length <= 4) return w;
+  return w.replace(/(ers|er|ors|or|ing|ment|s)$/, '');
+}
+
+/**
+ * The advert title is for one of the searched job titles: it contains the role (the last meaningful word of the job
+ * title, e.g. "designer" of "Web designer"), in any form (Designer, Design). "Software Engineer" or "Product Manager"
+ * for "Web designer" → false. No job title searched → true.
+ */
+export function titleMatchesRole(jobTitles: string[], advertTitle: string): boolean {
+  const titles = jobTitles.map((t) => t.trim()).filter(Boolean);
+  if (!titles.length) return true;
+  const advertStems = new Set(advertTitle.split(/[^\p{L}\p{N}]+/u).filter(Boolean).map(roleStem));
+  return titles.some((t) => {
+    const words = t.toLowerCase().split(/[\s,/&()-]+/).filter((w) => w && !STOP_WORDS.has(w));
+    const role = words[words.length - 1];
+    return !!role && advertStems.has(roleStem(role));
+  });
+}
+
 /** Runs `fn` over `items`, `limit` at a time. Stops starting new items once `signal` is aborted. */
 export async function pool<T>(items: T[], limit: number, signal: AbortSignal, fn: (item: T) => Promise<void>): Promise<void> {
   let next = 0;
