@@ -1,15 +1,16 @@
 // The run's headless browser tab (Playwright): open a page, wait until its link list stops changing, collect links,
 // follow "Next" / "Load more", read the text. Ported from Job Spammer steps/webSearch.ts (Electron webview → Playwright).
 import type { Frame, Page } from 'playwright-core';
+import { PAGE_CALL_MS, PAGE_LOAD_MS, PAGE_READ_MS, withTimeout } from '../../shared/page-timeouts';
 
 export interface PageLink {
   url: string;
   text: string;
 }
 
-/** Page load can take as long as it needs, up to this. */
-const LOAD_TIMEOUT_MS = 120_000;
-const SETTLE_MAX_MS = 60_000;
+/** Page load: a few seconds, then the page is given up (shared/page-timeouts.ts). */
+const LOAD_TIMEOUT_MS = PAGE_LOAD_MS;
+const SETTLE_MAX_MS = PAGE_LOAD_MS;
 const SETTLE_POLL_MS = 500;
 const SETTLE_STABLE_POLLS = 4;
 const MAX_PAGES = 25;
@@ -85,11 +86,12 @@ const sleep = (ms: number, signal: AbortSignal) =>
     signal.addEventListener('abort', () => (clearTimeout(t), resolve()), { once: true });
   });
 
-const run = <T>(page: Page, js: string): Promise<T> => page.evaluate(js) as Promise<T>;
+/** Runs a script in the page; rejects with PageTimeoutError when the page does not answer in `ms`. */
+const run = <T>(page: Page, js: string, ms = PAGE_READ_MS): Promise<T> => withTimeout(page.evaluate(js) as Promise<T>, ms, 'Read the page');
 
-/** Opens a URL. Returns the HTTP status (0 if unknown). */
+/** Opens a URL. Returns the HTTP status (0 if unknown). Throws PageTimeoutError / a load error after `timeoutMs`. */
 export async function navigate(page: Page, url: string, timeoutMs = LOAD_TIMEOUT_MS): Promise<number> {
-  const res = await page.goto(url, { timeout: timeoutMs, waitUntil: 'domcontentloaded' });
+  const res = await withTimeout(page.goto(url, { timeout: timeoutMs, waitUntil: 'domcontentloaded' }), timeoutMs + 1_000, `Open ${url}`);
   return res?.status() ?? 0;
 }
 
@@ -100,7 +102,13 @@ export async function settle(page: Page, signal: AbortSignal): Promise<void> {
   let stable = 0;
   while (Date.now() < end && !signal.aborted) {
     await sleep(SETTLE_POLL_MS, signal);
-    const now = await run<string>(page, LINK_COUNT_JS).catch(() => '');
+    let now = '';
+    try {
+      now = await run<string>(page, LINK_COUNT_JS, Math.min(PAGE_CALL_MS, Math.max(500, end - Date.now())));
+    } catch {
+      // The page does not answer: stop waiting; reading it next gives up on it after its own time limit.
+      return;
+    }
     if (now && now === last && now.startsWith('complete')) {
       if (++stable >= SETTLE_STABLE_POLLS) return;
     } else {
@@ -199,15 +207,15 @@ export async function useJobSearchField(
   const found = await run<{ q: boolean; loc: boolean }>(page, MARK_SEARCH_FIELDS_JS(words.job, words.location, words.careersPage)).catch(() => ({ q: false, loc: false }));
   if (!found.q) return null;
   const q = page.locator('[data-gc-search="q"]').first();
-  await q.fill(query.jobTitle, { timeout: 10_000 });
+  await withTimeout(q.fill(query.jobTitle, { timeout: PAGE_CALL_MS }), PAGE_CALL_MS + 1_000, 'Type the job title');
   let typed = `job title "${query.jobTitle}"`;
   if (found.loc && query.location) {
-    await page.locator('[data-gc-search="loc"]').first().fill(query.location, { timeout: 10_000 }).then(
+    await withTimeout(page.locator('[data-gc-search="loc"]').first().fill(query.location, { timeout: PAGE_CALL_MS }), PAGE_CALL_MS + 1_000, 'Type the location').then(
       () => (typed += `, location "${query.location}"`),
       () => undefined,
     );
   }
-  await q.press('Enter', { timeout: 10_000 });
+  await withTimeout(q.press('Enter', { timeout: PAGE_CALL_MS }), PAGE_CALL_MS + 1_000, 'Press Enter');
   await settle(page, signal);
   return typed;
 }
@@ -295,9 +303,11 @@ export interface CleanPage {
  * The page open in the tab as clean text for the AI, with its links and buttons numbered. Frames (iframes) for which
  * `includeFrame(url)` is true are added after the main page (embedded job boards). At most `maxChars` characters.
  */
+/** Reads the page: at most PAGE_READ_MS for all frames together. Throws PageTimeoutError when the main page does not answer. */
 export async function readCleanPage(page: Page, maxChars: number, includeFrame: (url: string) => boolean): Promise<CleanPage> {
   type Raw = { title: string; text: string; elements: PageElement[]; truncated: boolean; next: number };
-  const main = await page.mainFrame().evaluate(CLEAN_PAGE_JS(1, maxChars)) as Raw;
+  const end = Date.now() + PAGE_READ_MS;
+  const main = (await withTimeout(page.mainFrame().evaluate(CLEAN_PAGE_JS(1, maxChars)), PAGE_READ_MS, 'Read the page')) as Raw;
   const frameOf = new Map<number, Frame>(main.elements.map((e) => [e.id, page.mainFrame()]));
   let { text, truncated, next } = main;
   const elements = [...main.elements];
@@ -308,7 +318,13 @@ export async function readCleanPage(page: Page, maxChars: number, includeFrame: 
       truncated = true;
       break;
     }
-    const r = (await frame.evaluate(CLEAN_PAGE_JS(next, left)).catch(() => null)) as Raw | null;
+    const leftMs = end - Date.now();
+    if (leftMs < 500) {
+      truncated = true;
+      break;
+    }
+    // A frame that does not answer in the time left is skipped.
+    const r = (await withTimeout(frame.evaluate(CLEAN_PAGE_JS(next, left)), leftMs, 'Read a frame').catch(() => null)) as Raw | null;
     if (!r?.text) continue;
     text += `\n\n[Embedded page: ${frame.url()}]\n${r.text}`;
     for (const e of r.elements) frameOf.set(e.id, frame);
@@ -321,7 +337,7 @@ export async function readCleanPage(page: Page, maxChars: number, includeFrame: 
 
 /** Clicks a numbered button of the cleaned page and waits for the page to settle. */
 export async function clickElement(frame: Frame, id: number, signal: AbortSignal, page: Page): Promise<void> {
-  await frame.locator(`[data-gc-id="${id}"]`).first().click({ timeout: 15_000 });
+  await withTimeout(frame.locator(`[data-gc-id="${id}"]`).first().click({ timeout: PAGE_CALL_MS }), PAGE_CALL_MS + 1_000, 'Click the button');
   await settle(page, signal);
 }
 

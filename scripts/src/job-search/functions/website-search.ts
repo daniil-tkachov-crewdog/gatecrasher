@@ -17,6 +17,7 @@ import type { Page } from 'playwright-core';
 import type { JobAdvert, SourceCompany, WorkflowContext } from '../../pipeline/types';
 import type { JsonFormat } from '../../shared/ai';
 import { fillTemplate } from '../../shared/template';
+import { isPageTimeout, PAGE_LOAD_MS, recoverPage, withTimeout } from '../../shared/page-timeouts';
 import { clickElement, navigate, readCleanPage, settle, useJobSearchField, type CleanPage, type PageElement } from './browser-page';
 import type { EntryValues } from './entry-data';
 import { FILE_RE, JOB_URL_RE, aiLabel, decodeEntities, errText, extractJson, stepAi } from './page-utils';
@@ -143,9 +144,11 @@ async function open(page: Page, url: string): Promise<number> {
   } catch (err) {
     if (!/interrupted by another navigation|ERR_ABORTED/i.test(errText(err))) throw err;
     // The browser itself moved on (redirect, http → https upgrade): wait for the page it is loading and use that.
-    const arrived = await page
-      .waitForURL((u) => /^https?:$/.test(u.protocol), { timeout: 60_000, waitUntil: 'domcontentloaded' })
-      .then(() => true, () => false);
+    const arrived = await withTimeout(
+      page.waitForURL((u) => /^https?:$/.test(u.protocol), { timeout: PAGE_LOAD_MS, waitUntil: 'domcontentloaded' }),
+      PAGE_LOAD_MS + 1_000,
+      'Wait for the redirect',
+    ).then(() => true, () => false);
     if (arrived) return 0;
     return await navigate(page, url);
   }
@@ -246,8 +249,13 @@ async function searchCompany(ctx: WorkflowContext, company: SourceCompany, value
     return undefined;
   };
 
-  const page: Page = await ctx.page();
+  let page: Page = await ctx.page();
   let action: Action | undefined = { open: `https://${domain}`, text: 'Home page' };
+  /** The page stopped responding: clear it (or open a fresh tab) so the next page starts clean. */
+  const recover = async (): Promise<void> => {
+    current = null;
+    if (await recoverPage(page)) page = await ctx.page();
+  };
   let current: CleanPage | null = null;
   let triedHttp = false;
 
@@ -271,9 +279,14 @@ async function searchCompany(ctx: WorkflowContext, company: SourceCompany, value
     } catch (err) {
       if (ctx.signal.aborted) break;
       fail(`${'open' in todo ? todo.open : `button "${todo.text}" on ${page.url()}`} — ${errText(err).split('\n')[0]}`);
-      if ('open' in todo) {
+      if (isPageTimeout(err)) await recover();
+      else if ('open' in todo) {
         // A failed load leaves the browser's error page loading; clear the tab so the next page opens cleanly.
-        await page.goto('about:blank', { timeout: 10_000 }).catch(() => undefined);
+        await recoverPage(page).then(async (closed) => {
+          if (closed) page = await ctx.page();
+        });
+      }
+      if ('open' in todo) {
         if (!read && !triedHttp) {
           triedHttp = true;
           action = { open: `http://${domain}`, text: 'Home page (http)' };
@@ -320,15 +333,23 @@ async function searchCompany(ctx: WorkflowContext, company: SourceCompany, value
       }
     }
 
-    // The whole page as clean text, links and buttons numbered.
-    current = await readCleanPage(page, web.maxPageChars, (url) => {
-      try {
-        const u = new URL(url);
-        return onSite(u.hostname) || !!jobPlatformScope(u);
-      } catch {
-        return false;
-      }
-    });
+    // The whole page as clean text, links and buttons numbered. A page that does not answer is given up: next page.
+    try {
+      current = await readCleanPage(page, web.maxPageChars, (url) => {
+        try {
+          const u = new URL(url);
+          return onSite(u.hostname) || !!jobPlatformScope(u);
+        } catch {
+          return false;
+        }
+      });
+    } catch (err) {
+      if (ctx.signal.aborted) break;
+      fail(`${pageUrl} — ${errText(err).split('\n')[0]}`);
+      await recover();
+      action = nextFromBacklog();
+      continue;
+    }
     const clickable = (e: PageElement): 'yes' | 'opened' | 'no' => {
       if (!e.href) return 'yes';
       const u = allowed(e.href, fromSite);

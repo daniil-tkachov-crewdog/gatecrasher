@@ -9,11 +9,12 @@
 import type { Frame } from 'playwright-core';
 import type { JobAdvert, WorkflowContext } from '../../pipeline/types';
 import { defaultVerifySettings, type VerifyStepSettings } from '../../shared/contracts';
+import { isPageTimeout, PAGE_LOAD_MS, PAGE_READ_MS, recoverPage, withTimeout } from '../../shared/page-timeouts';
 import { navigate, settle } from './browser-page';
 import type { EntryLists } from './entry-data';
 import { errText, titleMatcher } from './page-utils';
 
-const VERIFY_TIMEOUT_MS = 45_000;
+const VERIFY_TIMEOUT_MS = PAGE_LOAD_MS;
 const MIN_ADVERT_SIGNALS = 2;
 
 export type ApplyMethod = 'form' | 'button' | 'email';
@@ -101,8 +102,13 @@ async function scanFrames(frames: Frame[], s: VerifyStepSettings): Promise<Frame
   const mailboxes = s.applyEmailWords.map((w) => w.trim().toLowerCase()).filter((w) => /^[a-z0-9._-]+$/.test(w)).map(escapeRe).join('|') || '(?!)';
   const cfg = { button: phrasesRe(s.applyButtonWords), form: phrasesRe(s.applyFormWords), email: phrasesRe(s.applyEmailWords), advert: phrasesRe(s.jobAdvertWords), mailboxes };
   const all: FrameScan = { apply: [], advertWords: [], jobPosting: false, employer: '', text: '' };
-  for (const f of frames) {
-    const r = (await f.evaluate(`(${SCAN_FN})(${JSON.stringify(cfg)})`).catch(() => null)) as FrameScan | null;
+  const end = Date.now() + PAGE_READ_MS;
+  for (const [i, f] of frames.entries()) {
+    const leftMs = end - Date.now();
+    if (leftMs < 500) break;
+    // The main page not answering = the page is given up; a frame not answering is skipped.
+    const scan = withTimeout(f.evaluate(`(${SCAN_FN})(${JSON.stringify(cfg)})`) as Promise<FrameScan>, leftMs, 'Read the page');
+    const r = i === 0 ? await scan : await scan.catch(() => null);
     if (!r) continue;
     all.apply.push(...r.apply);
     all.advertWords.push(...r.advertWords);
@@ -173,7 +179,8 @@ export async function verifyJobs(ctx: WorkflowContext, jobs: JobAdvert[], lists:
       await ctx.log.add('data', `Verified: ${verified.title || verified.url} — ${verified.company}`, `${verified.url}\n${why}\n${describe(scan.apply)}`);
     } catch (err) {
       if (ctx.signal.aborted) return null;
-      await drop(job, `not live, ${errText(err)}`);
+      if (isPageTimeout(err)) await recoverPage(await ctx.page());
+      await drop(job, isPageTimeout(err) ? errText(err) : `not live, ${errText(err)}`);
     }
   }
   if (dropped.length) await ctx.log.add('data', `Job verification: ${dropped.length} pages dropped`, dropped.join('\n'));

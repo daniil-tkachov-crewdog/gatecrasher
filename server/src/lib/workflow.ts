@@ -12,7 +12,7 @@ import { browserTab } from './browser-tab.js';
 import { loadApplicationSetup } from './account-context.js';
 import { config } from '../config.js';
 import { logger, type LogTask } from './logger.js';
-import { userStore } from './store.js';
+import { HttpError, userStore } from './store.js';
 import { toDbEntry, type SourceRow } from './rows.js';
 import { adminSettings } from './admin-store.js';
 
@@ -44,6 +44,8 @@ interface UserRun {
 }
 
 const runs = new Map<string, UserRun>();
+/** Set when the server got SIGTERM / SIGINT (a deploy or restart): no new run may start in this process. */
+let shuttingDown = false;
 
 const runOf = (userId: string): UserRun => {
   let r = runs.get(userId);
@@ -297,10 +299,57 @@ export async function failInterruptedRuns(db: SupabaseClient): Promise<number> {
   }
 }
 
+/**
+ * Server shutdown (a new version deployed, a restart): runs live only in this process's memory and die with it. Ends
+ * every run here as failed, with a log line and a saved report, before the process exits; new Starts are refused.
+ * Never throws.
+ */
+export async function endRunsForShutdown(db: SupabaseClient | undefined): Promise<number> {
+  shuttingDown = true;
+  const users = activeRunUsers();
+  await Promise.all(
+    users.map(async (userId) => {
+      const r = runs.get(userId);
+      if (!r) return;
+      const title = r.current;
+      r.abort?.abort();
+      r.abort = null;
+      r.queue = [];
+      r.base = null;
+      r.current = '';
+      setStatus(r, 'idle');
+      r.pick?.(null);
+      if (db) {
+        try {
+          const log = logger(db, userId, r.runId ?? undefined);
+          await endOpen(r, 'failed');
+          await r.workflowTask?.end('failed');
+          r.workflowTask = null;
+          await log.add(
+            'error',
+            `Workflow ended: the server restarted${title ? ` during "${title}"` : ''}`,
+            'A new version of the app was deployed or the server was restarted. Press Start on the Dashboard to run it again.',
+          );
+          if (r.report) await saveReport(db, userId, r, r.report, 'failed', log);
+          await finishRun(db, r, 'failed', 'Server restarted during the run');
+        } catch {
+          /* the next server start marks the run failed */
+        }
+      }
+      r.report = null;
+      r.runId = null;
+      browserTab.release(userId);
+      runs.delete(userId);
+    }),
+  );
+  return users.length;
+}
+
 export const workflow = {
   state: workflowState,
 
   async start(db: SupabaseClient, userId: string, criteria: SearchCriteria): Promise<WorkflowState> {
+    if (shuttingDown) throw new HttpError(503, 'The server is restarting (a new version is being deployed). Press Start again in a minute.');
     const r = runOf(userId);
     if (r.status !== 'idle') return workflowState(userId);
     const titles = criteria.jobTitles.map((t) => t.trim()).filter(Boolean);

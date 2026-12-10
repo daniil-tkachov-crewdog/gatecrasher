@@ -20,6 +20,7 @@ import { aiLabel, errText, extractJson, stepAi } from '../../job-search/function
 import { askUserForHelp } from '../../pipeline/ask-for-help';
 import type { JobAdvert, StepLog, WorkflowContext } from '../../pipeline/types';
 import { buildAccountContext, findSiteAccount, generatePassword, recordAccount, withPassword, type AccountContext } from './create-account';
+import { isPageTimeout, PAGE_LOAD_MS, recoverPage, withTimeout } from '../../shared/page-timeouts';
 import { formBlockers, judgeConfirmation, snapshot, waitForConfirmation } from './confirmation';
 import { describeAction, describeFields, readFormPage, readFullText, runAction, waitForPage, type FormAction, type FormPage } from './form-page';
 import { applicationAddress, parseApplicationEmail, sendEmailApplication, smtpServer, COVER_LETTER_FORMAT } from './send-email-application';
@@ -229,7 +230,7 @@ export async function applyToJob(ctx: WorkflowContext, job: JobAdvert, cv: CvFil
     };
 
     await ctx.log.add('apply', `Application started${who}`, `${job.url}\nCV: ${cv.fileName}`);
-    await page.goto(job.url, { waitUntil: 'domcontentloaded', timeout: 120_000 });
+    await withTimeout(page.goto(job.url, { waitUntil: 'domcontentloaded', timeout: PAGE_LOAD_MS }), PAGE_LOAD_MS + 1_000, 'Open the job advert');
     await waitForPage(page);
     const boardNote = job.board
       ? fillTemplate(formRules.boardNote, { BOARD: job.board.name, APPLY_RULE: job.board.applyOnBoard ? BOARD_APPLY_ON_BOARD : BOARD_APPLY_ON_EMPLOYER })
@@ -477,7 +478,7 @@ export async function applyToJob(ctx: WorkflowContext, job: JobAdvert, cv: CvFil
             `Verification email "${found.subject}": code ${found.code || '—'}; link ${found.link ? 'opened by the app' : '—'}; instructions: ${found.instructions || '—'}`,
           );
           if (found.link) {
-            await page.goto(found.link, { waitUntil: 'domcontentloaded', timeout: 60_000 }).catch(() => undefined);
+            await withTimeout(page.goto(found.link, { waitUntil: 'domcontentloaded', timeout: PAGE_LOAD_MS }), PAGE_LOAD_MS + 1_000, 'Open the email link').catch(() => undefined);
             await waitForPage(page);
           }
           continue;
@@ -541,6 +542,8 @@ export async function applyToJob(ctx: WorkflowContext, job: JobAdvert, cv: CvFil
     return result('action-required', `Gave up after ${maxPages} pages without a confirmation`);
   } catch (err) {
     if (ctx.signal.aborted) return stopped();
+    // The page stopped responding: give it up, clear the tab, next job.
+    if (isPageTimeout(err)) await recoverPage(await ctx.page());
     await ctx.log.add('error', `Application error${who}`, errText(err));
     return result('unsuccessful', `Application error: ${errText(err)}`);
   } finally {

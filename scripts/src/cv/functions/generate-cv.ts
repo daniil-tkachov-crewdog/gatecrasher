@@ -6,6 +6,7 @@
 // Ported from Job Spammer steps/cvGeneration.ts.
 import type { JobAdvert, StepLog, WorkflowContext } from '../../pipeline/types';
 import { readJobDescription } from '../../job-search/functions/browser-page';
+import { isPageTimeout, PAGE_READ_MS, recoverPage, withTimeout } from '../../shared/page-timeouts';
 import { askUserForHelp } from '../../pipeline/ask-for-help';
 import { aiLabel, errText, stepAi } from '../../job-search/functions/page-utils';
 import type { CvFile } from '../types';
@@ -53,6 +54,7 @@ export async function generateCv(ctx: WorkflowContext, job: JobAdvert, opts: { i
       } catch (err) {
         if (ctx.signal.aborted) return null;
         lastError = err;
+        if (isPageTimeout(err)) await recoverPage(await ctx.page());
         if (attempt < 2) continue;
         const page = await ctx.page();
         const answer = await askUserForHelp(ctx, {
@@ -66,7 +68,7 @@ export async function generateCv(ctx: WorkflowContext, job: JobAdvert, opts: { i
           return fail(step2, 'Could not read the job description', lastError);
         }
         try {
-          const text = ((await page.evaluate('document.body ? document.body.innerText : ""')) as string).slice(0, MAX_DESCRIPTION_CHARS);
+          const text = ((await withTimeout(page.evaluate('document.body ? document.body.innerText : ""'), PAGE_READ_MS, 'Read the page')) as string).slice(0, MAX_DESCRIPTION_CHARS);
           if (text.length < MIN_DESCRIPTION_CHARS) throw new Error(`Only ${text.length} characters of text on the page`);
           description = text;
         } catch (e) {

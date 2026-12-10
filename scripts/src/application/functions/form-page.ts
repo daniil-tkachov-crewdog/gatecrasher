@@ -4,6 +4,7 @@
 // Ported from Job Spammer core/browser/browserController.ts (form reading + actions), Electron webview → Playwright.
 import type { Frame, Page } from 'playwright-core';
 import { pageFrames, uploadFile } from '../../shared/browser-actions';
+import { PAGE_CALL_MS, PAGE_LOAD_MS, PAGE_READ_MS, withTimeout } from '../../shared/page-timeouts';
 
 export interface FormField {
   id: string;
@@ -32,7 +33,9 @@ const PAGE_TEXT_CHARS = 5_000;
 const FULL_TEXT_CHARS = 40_000;
 const MAX_FIELDS_PER_FRAME = 200;
 const MAX_LINKS_PER_FRAME = 60;
-const ACTION_TIMEOUT_MS = 10_000;
+const ACTION_TIMEOUT_MS = PAGE_CALL_MS;
+/** Bounds one small call on an element (the page not answering = PageTimeoutError). */
+const call = <T>(p: Promise<T>, what = 'Page action'): Promise<T> => withTimeout(p, ACTION_TIMEOUT_MS + 1_000, what);
 
 // Runs in a frame: marks and describes form controls first, then buttons and links. Arg: [first id number, limits].
 const READ_FIELDS_JS = `([start, maxFields, maxLinks]) => {
@@ -146,22 +149,34 @@ declare const CSS: Dom;
 
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
-/** Reads the page for the AI: summary + fields of every frame. */
+/**
+ * Reads the page for the AI: summary + fields of every frame, at most PAGE_READ_MS in all. Throws PageTimeoutError when
+ * the main page does not answer; a frame that does not answer is skipped.
+ */
 export async function readFormPage(page: Page): Promise<FormPage> {
-  const fields: FormField[] = [];
-  let next = 0;
-  for (const frame of pageFrames(page)) {
-    const r = (await frame.evaluate(`(${READ_FIELDS_JS})([${next}, ${MAX_FIELDS_PER_FRAME}, ${MAX_LINKS_PER_FRAME}])`).catch(() => null)) as { fields: FormField[]; next: number } | null;
-    if (!r) continue;
-    fields.push(...r.fields);
-    next = r.next;
-  }
-  const s = ((await page.evaluate(`(${READ_SUMMARY_JS})(${PAGE_TEXT_CHARS})`).catch(() => null)) ?? { title: '', heads: [], errs: [], text: '' }) as {
+  const end = Date.now() + PAGE_READ_MS;
+  const left = () => Math.max(500, end - Date.now());
+  const s = ((await withTimeout(page.evaluate(`(${READ_SUMMARY_JS})(${PAGE_TEXT_CHARS})`), left(), 'Read the page').catch((err) => {
+    if (err instanceof Error && err.name === 'PageTimeoutError') throw err;
+    return null;
+  })) ?? { title: '', heads: [], errs: [], text: '' }) as {
     title: string;
     heads: string[];
     errs: string[];
     text: string;
   };
+  const fields: FormField[] = [];
+  let next = 0;
+  for (const frame of pageFrames(page)) {
+    if (end - Date.now() < 500) break;
+    const r = (await withTimeout(frame.evaluate(`(${READ_FIELDS_JS})([${next}, ${MAX_FIELDS_PER_FRAME}, ${MAX_LINKS_PER_FRAME}])`), left(), 'Read a frame').catch(() => null)) as {
+      fields: FormField[];
+      next: number;
+    } | null;
+    if (!r) continue;
+    fields.push(...r.fields);
+    next = r.next;
+  }
   const url = page.url();
   const summary = [
     `URL: ${url}`,
@@ -180,11 +195,14 @@ export async function readFormPage(page: Page): Promise<FormPage> {
 export const describeFields = (fields: FormField[]): string =>
   fields.length ? fields.map((f) => `${f.id} | ${f.kind} | ${f.label || '—'} | ${f.details || '—'}`).join('\n') : '(no form fields or buttons found)';
 
-/** The whole text of the page, every frame, top to bottom (for the AI when the app is stuck). */
+/** The whole text of the page, every frame, top to bottom, at most PAGE_READ_MS in all (frames that do not answer are skipped). */
 export async function readFullText(page: Page): Promise<string> {
   const parts: string[] = [];
+  const end = Date.now() + PAGE_READ_MS;
   for (const [i, frame] of pageFrames(page).entries()) {
-    const t = (await frame.evaluate(FULL_TEXT_JS).catch(() => '')) as string;
+    const leftMs = end - Date.now();
+    if (leftMs < 500) break;
+    const t = (await withTimeout(frame.evaluate(FULL_TEXT_JS), leftMs, 'Read the page').catch(() => '')) as string;
     if (t) parts.push(i === 0 ? t : `--- frame ${frame.url()} ---\n${t}`);
   }
   return parts.join('\n\n').slice(0, FULL_TEXT_CHARS);
@@ -193,83 +211,82 @@ export async function readFullText(page: Page): Promise<string> {
 async function find(page: Page, id: string): Promise<{ el: El; frame: Frame }> {
   if (!/^e\d+$/.test(id)) throw new Error(`Unknown field id "${id}"`);
   for (const frame of pageFrames(page)) {
-    const el = await frame.$(`[data-gc-id="${id}"]`).catch(() => null);
+    const el = await call(frame.$(`[data-gc-id="${id}"]`), 'Find the field').catch(() => null);
     if (el) return { el, frame };
   }
   throw new Error(`Field ${id} is no longer on the page`);
 }
 
-const tagOf = (el: El) => el.evaluate((e) => `${e.tagName.toLowerCase()}:${(e.getAttribute('type') || '').toLowerCase()}`);
+const tagOf = (el: El) => call(el.evaluate((e) => `${e.tagName.toLowerCase()}:${(e.getAttribute('type') || '').toLowerCase()}`));
 
 async function click(el: El): Promise<void> {
   try {
-    await el.scrollIntoViewIfNeeded({ timeout: ACTION_TIMEOUT_MS }).catch(() => undefined);
-    await el.click({ timeout: ACTION_TIMEOUT_MS });
+    await call(el.scrollIntoViewIfNeeded({ timeout: ACTION_TIMEOUT_MS })).catch(() => undefined);
+    await call(el.click({ timeout: ACTION_TIMEOUT_MS }), 'Click');
   } catch {
-    await el.evaluate((e) => (e as Dom).click());
+    await call(el.evaluate((e) => (e as Dom).click()), 'Click');
   }
 }
 
 async function fill(page: Page, el: El, value: string): Promise<void> {
   try {
-    await el.fill(value, { timeout: ACTION_TIMEOUT_MS });
+    await call(el.fill(value, { timeout: ACTION_TIMEOUT_MS }), 'Fill');
   } catch {
     await click(el);
-    await page.keyboard.press('ControlOrMeta+A').catch(() => undefined);
-    await page.keyboard.insertText(value);
+    await call(page.keyboard.press('ControlOrMeta+A')).catch(() => undefined);
+    await call(page.keyboard.insertText(value), 'Type');
   }
 }
 
 async function select(frame: Frame, el: El, value: string): Promise<void> {
   if ((await tagOf(el)).startsWith('select:')) {
-    const ok = await el
-      .selectOption({ label: value }, { timeout: ACTION_TIMEOUT_MS })
-      .catch(() => el.selectOption(value, { timeout: ACTION_TIMEOUT_MS }))
+    const ok = await call(el.selectOption({ label: value }, { timeout: ACTION_TIMEOUT_MS }))
+      .catch(() => call(el.selectOption(value, { timeout: ACTION_TIMEOUT_MS })))
       .then(() => true, () => false);
     if (ok) return;
-    const label = await el.evaluate((e, v) => {
+    const label = await call(el.evaluate((e, v) => {
       const low = v.toLowerCase().trim();
       const opts: Dom[] = Array.from((e as Dom).options);
       return (opts.find((o) => o.innerText.toLowerCase().trim() === low) ?? opts.find((o) => o.innerText.toLowerCase().includes(low)))?.innerText ?? '';
-    }, value);
+    }, value));
     if (!label) throw new Error(`Option "${value}" not found`);
-    await el.selectOption({ label }, { timeout: ACTION_TIMEOUT_MS });
+    await call(el.selectOption({ label }, { timeout: ACTION_TIMEOUT_MS }), 'Select');
     return;
   }
   // Custom dropdown: open it, type to filter if it is a text box, then click the option.
   await click(el);
-  if ((await tagOf(el)).startsWith('input:')) await el.fill(value).catch(() => undefined);
+  if ((await tagOf(el)).startsWith('input:')) await call(el.fill(value, { timeout: ACTION_TIMEOUT_MS })).catch(() => undefined);
   await sleep(700);
   const option = frame.getByRole('option', { name: value }).first();
-  if (await option.isVisible().catch(() => false)) return option.click({ timeout: ACTION_TIMEOUT_MS });
-  await frame.getByText(value, { exact: false }).last().click({ timeout: ACTION_TIMEOUT_MS });
+  if (await call(option.isVisible()).catch(() => false)) return call(option.click({ timeout: ACTION_TIMEOUT_MS }), 'Select');
+  await call(frame.getByText(value, { exact: false }).last().click({ timeout: ACTION_TIMEOUT_MS }), 'Select');
 }
 
 async function check(el: El, value: boolean): Promise<void> {
-  const ok = await el.setChecked(value, { timeout: ACTION_TIMEOUT_MS }).then(() => true, () => false);
+  const ok = await call(el.setChecked(value, { timeout: ACTION_TIMEOUT_MS })).then(() => true, () => false);
   if (ok) return;
-  const checked = await el.evaluate((e) => (e as Dom).checked || e.getAttribute('aria-checked') === 'true');
+  const checked = await call(el.evaluate((e) => (e as Dom).checked || e.getAttribute('aria-checked') === 'true'));
   if (checked === value) return;
   // Hidden custom checkbox / radio: click its label.
-  const clickedLabel = await el.evaluate((e) => {
+  const clickedLabel = await call(el.evaluate((e) => {
     const l = (e.id && document.querySelector(`label[for="${CSS.escape(e.id)}"]`)) || e.closest('label');
     if (!l) return false;
     (l as Dom).click();
     return true;
-  });
+  }));
   if (!clickedLabel) await click(el);
 }
 
 async function upload(page: Page, el: El, filePath: string): Promise<void> {
   const tag = await tagOf(el);
-  if (tag === 'input:file') return el.setInputFiles(filePath);
+  if (tag === 'input:file') return call(el.setInputFiles(filePath, { timeout: ACTION_TIMEOUT_MS }), 'Upload');
   if (tag.startsWith('textarea:') || tag.startsWith('select:') || /^input:(|text|email|tel|number|url|search|password|date)$/.test(tag))
     throw new Error('this is a text field, not a CV upload field — use the file / Attach / Upload field');
   const chooser = page.waitForEvent('filechooser', { timeout: 8_000 }).catch(() => null);
   await click(el);
   const c = await chooser;
-  if (c) return c.setFiles(filePath);
-  await uploadFile(page, 'input[type=file]', filePath);
+  if (c) return call(c.setFiles(filePath, { timeout: ACTION_TIMEOUT_MS }), 'Upload');
+  await call(uploadFile(page, 'input[type=file]', filePath), 'Upload');
 }
 
 export interface ActionDeps {
@@ -302,7 +319,7 @@ export function describeAction(a: FormAction, fields: FormField[]): string {
 /** Carries out one AI action on the page. Throws with a plain message when it cannot. */
 export async function runAction(page: Page, a: FormAction, deps: ActionDeps): Promise<void> {
   if (a.type === 'open_job') {
-    await page.goto(deps.jobUrl, { waitUntil: 'domcontentloaded', timeout: 60_000 });
+    await withTimeout(page.goto(deps.jobUrl, { waitUntil: 'domcontentloaded', timeout: PAGE_LOAD_MS }), PAGE_LOAD_MS + 1_000, 'Open the job advert');
     return;
   }
   const { el, frame } = await find(page, a.id);
@@ -324,7 +341,7 @@ export async function runAction(page: Page, a: FormAction, deps: ActionDeps): Pr
 /** Waits for the page to react after the actions (navigation, new step, validation messages). */
 export async function waitForPage(page: Page): Promise<void> {
   await sleep(1_500);
-  await page.waitForLoadState('domcontentloaded', { timeout: 30_000 }).catch(() => undefined);
-  await page.waitForLoadState('load', { timeout: 15_000 }).catch(() => undefined);
+  await withTimeout(page.waitForLoadState('domcontentloaded', { timeout: PAGE_LOAD_MS }), PAGE_LOAD_MS + 1_000, 'Load').catch(() => undefined);
+  await withTimeout(page.waitForLoadState('load', { timeout: PAGE_CALL_MS }), PAGE_CALL_MS + 1_000, 'Load').catch(() => undefined);
   await sleep(1_000);
 }

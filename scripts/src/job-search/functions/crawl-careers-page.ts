@@ -4,11 +4,12 @@
 // hosts the career page links to with a job-looking path (the company's own job system); junk pages are not followed.
 // Ported from Job Spammer core/database/careerScraper.ts (Electron window → Playwright).
 import { getBrowser, withBrowserSlot } from '../../shared/browser';
+import { PAGE_CALL_MS, PAGE_LOAD_MS, PAGE_READ_MS, withTimeout } from '../../shared/page-timeouts';
 import { readCapped } from './page-utils';
 import type { CrawlResult } from '../types';
 
 const FETCH_TIMEOUT_MS = 20_000;
-const BROWSER_TIMEOUT_MS = 20_000;
+const BROWSER_TIMEOUT_MS = PAGE_LOAD_MS;
 const RENDER_WAIT_MS = 2_000;
 /** Fewer links than this from the plain HTML = probably a JavaScript page, so the browser is used. */
 const MIN_LINKS = 3;
@@ -69,12 +70,12 @@ async function renderLinks(url: string): Promise<string[]> {
     const page = await ctx.newPage();
     page.on('popup', (p) => void p.close());
     await page.route('**/*', (route) => (['media', 'font', 'image'].includes(route.request().resourceType()) ? route.abort() : route.continue()));
-    await page.goto(url, { timeout: BROWSER_TIMEOUT_MS, waitUntil: 'domcontentloaded' });
+    await withTimeout(page.goto(url, { timeout: BROWSER_TIMEOUT_MS, waitUntil: 'domcontentloaded' }), BROWSER_TIMEOUT_MS + 1_000, `Open ${url}`);
     await page.waitForTimeout(RENDER_WAIT_MS);
-    const hrefs = (await page.evaluate('Array.from(document.links, (a) => a.href)')) as string[];
+    const hrefs = (await withTimeout(page.evaluate('Array.from(document.links, (a) => a.href)'), PAGE_READ_MS, 'Read the page')) as string[];
     return cleanLinks(hrefs, page.url() || url);
   } finally {
-    await ctx.close().catch(() => undefined);
+    await withTimeout(ctx.close(), PAGE_CALL_MS, 'Close the page').catch(() => undefined);
   }
 }
 
