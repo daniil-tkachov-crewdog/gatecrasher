@@ -1,11 +1,10 @@
 // Web search branch, after the AI gave the companies (name + domain): scans each company's website, one company after
 // another, one page after another, to find its job pages. No AI, no limits.
 // For each domain:
-// 1. Start: the home page, common careers paths (/careers, /jobs, careers.<domain>, jobs.<domain>…), robots.txt
-//    sitemaps and /sitemap.xml (sitemap index files are followed).
-// 2. Scan: reads every page (plain GET; the browser tab for pages built by JavaScript, which also clicks "Next" /
-//    "Load more") and collects every link on the domain and its subdomains, until no new link is left. Job-looking
-//    URLs are read first. Duplicates (same URL after clean-up), files and links containing a removal word (Admin →
+// 1. Start: the home page only. No made-up URLs (no guessed /careers, /jobs, careers.<domain>, sitemaps).
+// 2. Scan, level by level: reads the home page, then every link it has, then every link those pages have, and so on
+//    (plain GET; the browser tab for pages built by JavaScript, which also clicks "Next" / "Load more"), on the domain
+//    and any of its subdomains that a page links to, until no new link is left. Duplicates (same URL after clean-up), files and links containing a removal word (Admin →
 //    Workflow → Web search settings: terms, privacy, cookie…) are dropped.
 // 3. Keyword filter: keeps a page only if it contains the job title and at least one more entry data keyword
 //    (location, seniority, job type, business sector) — or only the job title when no other field is used.
@@ -14,7 +13,7 @@ import type { JobAdvert, SourceCompany, WorkflowContext } from '../../pipeline/t
 import { DEFAULT_LINK_REMOVAL_WORDS } from '../../shared/contracts';
 import { collectLinks } from './browser-page';
 import type { EntryLists } from './entry-data';
-import { FILE_RE, JOB_URL_RE, decodeEntities, errText, getPage, hrefsOf, jobPostingOf, pageText, pageTitleOf, titleMatcher } from './page-utils';
+import { FILE_RE, decodeEntities, errText, getPage, hrefsOf, jobPostingOf, pageText, pageTitleOf, titleMatcher } from './page-utils';
 
 export interface CrawlResult {
   company: SourceCompany;
@@ -25,8 +24,6 @@ export interface CrawlResult {
 
 /** Only so a server that never answers cannot hang the run forever. */
 const NETWORK_SAFETY_MS = 60_000;
-const CAREERS_PATHS = ['/careers', '/jobs', '/careers/jobs', '/vacancies', '/join-us', '/work-with-us', '/about/careers', '/en/careers'];
-const CAREERS_SUBDOMAINS = ['careers', 'jobs'];
 const JS_PAGE_TEXT_CHARS = 300;
 const JS_PAGE_LINKS = 5;
 const TRACKING_PARAM = /^(utm_|gclid$|fbclid$|msclkid$|mc_|_hs|_ga$|ref$|referrer$|source$|trk$)/i;
@@ -114,54 +111,11 @@ export function matchPage(text: string, groups: KeywordGroup[]): string[] | null
 
 // ---------- scan ----------
 
-interface QueueItem {
-  url: URL;
-  score: number;
-}
-
-/** Higher = read sooner: job-looking URLs, careers subdomains. */
-function scoreOf(u: URL, domain: string): number {
-  let s = 0;
-  if (JOB_URL_RE.test(u.pathname)) s += 4;
-  if (/^(careers|jobs)\./.test(u.hostname) && onDomain(u.hostname, domain)) s += 3;
-  return s;
-}
-
-async function sitemapUrls(ctx: WorkflowContext, origins: string[]): Promise<string[]> {
-  const queue: string[] = [];
-  for (const o of origins) {
-    queue.push(`${o}/sitemap.xml`);
-    try {
-      const { html } = await getPage(`${o}/robots.txt`, ctx.signal, NETWORK_SAFETY_MS);
-      for (const m of html.matchAll(/^\s*sitemap:\s*(\S+)/gim)) if (m[1]) queue.push(m[1]);
-    } catch {
-      /* no robots.txt */
-    }
-  }
-  const seen = new Set<string>();
-  const out: string[] = [];
-  while (queue.length && !ctx.signal.aborted) {
-    const sm = queue.shift()!;
-    if (seen.has(sm)) continue;
-    seen.add(sm);
-    let xml: string;
-    try {
-      xml = (await getPage(sm, ctx.signal, NETWORK_SAFETY_MS)).html;
-    } catch {
-      continue;
-    }
-    const locs = [...xml.matchAll(/<loc>\s*([\s\S]*?)\s*<\/loc>/gi)].map((m) => decodeEntities(m[1] ?? '').trim());
-    if (/<sitemapindex/i.test(xml)) queue.push(...locs);
-    else out.push(...locs);
-  }
-  return out;
-}
-
 /** Scans one company's website until no new link is left. */
 async function crawlCompany(ctx: WorkflowContext, company: SourceCompany, groups: KeywordGroup[], removed: (u: URL) => boolean) {
   const domain = company.domain.toLowerCase().replace(/^www\./, '');
   const known = new Set<string>();
-  const queue: QueueItem[] = [];
+  const queue: URL[] = [];
   const dropped = { removalWord: 0, file: 0, duplicate: 0, offsite: 0 };
   const matches: { url: string; title: string; hit: string[] }[] = [];
   const failed: string[] = [];
@@ -177,25 +131,19 @@ async function crawlCompany(ctx: WorkflowContext, company: SourceCompany, groups
     const key = dedupeKey(u);
     if (known.has(key)) return void dropped.duplicate++;
     known.add(key);
-    queue.push({ url: u, score: scoreOf(u, domain) });
+    queue.push(u);
   };
 
-  // 1. Start points.
+  // 1. Start: the home page only.
   const home = `https://${domain}`;
   add(home, home);
-  if (company.careersUrl) add(company.careersUrl, home);
-  for (const p of CAREERS_PATHS) add(`${home}${p}`, home);
-  for (const sub of CAREERS_SUBDOMAINS) add(`https://${sub}.${domain}`, home);
-  for (const loc of await sitemapUrls(ctx, [home, `https://www.${domain}`])) add(loc, home);
-  await ctx.log.add('search', `Website scan started: ${company.name} — ${known.size} start URLs`, queue.map((i) => i.url.href).join('\n'));
+  await ctx.log.add('search', `Website scan started: ${company.name}`, home);
 
-  // 2 + 3. One page after another, best first; collect its links; keep it if it passes the keyword filter.
+  // 2 + 3. Breadth-first: pages in the order their links were found; collect links; keep a page if it passes the filter.
   while (queue.length && !ctx.signal.aborted) {
     if (!(await ctx.checkpoint())) break;
-    let best = 0;
-    for (let i = 1; i < queue.length; i++) if (queue[i]!.score > queue[best]!.score) best = i;
-    const item = queue.splice(best, 1)[0]!;
-    const url = item.url.href;
+    const pageUrl = queue.shift()!;
+    const url = pageUrl.href;
     let html = '';
     let text = '';
     let links: string[] = [];
@@ -233,7 +181,7 @@ async function crawlCompany(ctx: WorkflowContext, company: SourceCompany, groups
 
     const jp = html ? jobPostingOf(html) : null;
     const title = jp?.title || pageTitleOf(html);
-    const hit = matchPage(`${title}\n${jp ? `${jp.title} ${jp.location}` : ''}\n${decodeURIComponent(item.url.pathname).replace(/[-_/]+/g, ' ')}\n${text}`, groups);
+    const hit = matchPage(`${title}\n${jp ? `${jp.title} ${jp.location}` : ''}\n${decodeURIComponent(pageUrl.pathname).replace(/[-_/]+/g, ' ')}\n${text}`, groups);
     if (hit) matches.push({ url, title, hit });
   }
   return { matches, read, known: known.size, browserPages, dropped, failed };

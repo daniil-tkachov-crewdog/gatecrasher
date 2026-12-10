@@ -11,3 +11,6 @@ services:
     envVars:
       - key: NODE_VERSION
         value: "22"
+      # Chromium goes into node_modules, so it is shipped with the build (Render drops ~/.cache).
+      - key: PLAYWRIGHT_BROWSERS_PATH
+        value: "0"
