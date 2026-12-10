@@ -9,27 +9,6 @@ import type { SourceCompany, WorkflowContext } from '../../pipeline/types';
 import { hasGivenCompanies, type EntryValues } from './entry-data';
 import { aiLabel, errText, extractJson, stepAi } from './page-utils';
 
-/** Forces the answer to be {"companies": [...]} JSON. */
-const COMPANIES_FORMAT: JsonFormat = {
-  name: 'companies',
-  schema: {
-    type: 'object',
-    additionalProperties: false,
-    required: ['companies'],
-    properties: {
-      companies: {
-        type: 'array',
-        items: {
-          type: 'object',
-          additionalProperties: false,
-          required: ['name', 'domain', 'careersUrl'],
-          properties: { name: { type: 'string' }, domain: { type: 'string' }, careersUrl: { type: 'string' } },
-        },
-      },
-    },
-  },
-};
-
 export function cleanDomain(raw: string): string {
   return raw
     .trim()
@@ -111,24 +90,23 @@ const NAME_DOMAIN_FORMAT: JsonFormat = {
 };
 
 /**
- * Returns the companies, or null if the step failed (the error is already logged).
- * `domainOnly` (Web search branch): the AI answer is forced to company name + domain only.
+ * Returns the companies, or null if the step failed (the error is already logged). The AI answer is forced to
+ * company name + domain only. Prompts, model and web search come from Admin → Workflow → Web search.
  */
-export async function identifyJobSources(ctx: WorkflowContext, values: EntryValues, opts: { domainOnly?: boolean } = {}): Promise<SourceCompany[] | null> {
+export async function identifyJobSources(ctx: WorkflowContext, values: EntryValues): Promise<SourceCompany[] | null> {
   const source = ctx.settings.source;
   const agencies = source === 'agencies';
   const w = jobSourceWords(source);
   const stepName = agencies ? 'Identify recruitment agencies' : 'Identify job sources';
   const given = hasGivenCompanies(values);
-  const key = agencies ? 'agencySourcesPrompt' : 'jobSourcesPrompt';
-  const template = given ? (agencies ? GIVEN_AGENCIES_PROMPT_TEMPLATE : GIVEN_COMPANIES_PROMPT_TEMPLATE) : ctx.settings.texts[key];
+  const web = ctx.settings.webSearch;
+  const template = given ? (agencies ? GIVEN_AGENCIES_PROMPT_TEMPLATE : GIVEN_COMPANIES_PROMPT_TEMPLATE) : agencies ? web.agenciesPrompt : web.companiesPrompt;
   const prompt = fillTemplate(template, values);
-  const domainOnly = !!opts.domainOnly;
 
   const task = await ctx.log.task('ai', given ? `AI task: Find the websites of ${values.COMPANIES}` : `AI task: ${stepName}`, prompt);
   let output: string;
   try {
-    const res = await ctx.ai(prompt, { format: domainOnly ? NAME_DOMAIN_FORMAT : COMPANIES_FORMAT, ...stepAi(ctx.settings.aiOptions[key]) });
+    const res = await ctx.ai(prompt, { format: NAME_DOMAIN_FORMAT, ...stepAi({ model: web.model, webSearch: web.webSearch }) });
     output = res.output;
     await task.end('done');
     await ctx.log.add('ai', `AI output (${aiLabel(res)})`, output);
@@ -146,7 +124,7 @@ export async function identifyJobSources(ctx: WorkflowContext, values: EntryValu
     await ctx.log.add(
       'data',
       `${agencies ? 'Recruitment agencies' : 'Job sources'} identified: ${kept.length} ${w.many}`,
-      kept.map((c) => (domainOnly ? `${c.name} — ${c.domain}` : `${c.name} — ${c.domain} — ${c.careersUrl || 'no careers page'}`)).join('\n'),
+      kept.map((c) => `${c.name} — ${c.domain}`).join('\n'),
     );
     return kept;
   } catch (err) {

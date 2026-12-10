@@ -1,8 +1,8 @@
 // Step 4 "Create an account" (Application stage): runs only when a website puts a sign-up / log-in wall in front of
 // the application form; otherwise it is skipped. Ported from Job Spammer core/workflow/steps/createAccount.ts +
 // core/account/accountStore.ts.
-// - Signs up with the email from the step settings (or the Email Connector address) and the fixed password, or a
-//   unique password the app makes for each website. The AI only ever sees a placeholder; the app types the real one.
+// - Signs up with the user's account email (Settings → Applications, or the Email Connector address) and their fixed
+//   password, or a unique password the app makes for each website. The AI only ever sees a placeholder; the app types the real one.
 // - An account already saved for the website is reused (its saved password).
 // - Account already exists → the AI resets the password through "Forgot password", then carries on.
 // - Verification email → see wait-for-verification-email.ts (needs the Email Connector).
@@ -35,6 +35,8 @@ export interface AccountContext {
 export interface AccountContextInput {
   enabled: boolean;
   codeWaitSec: number;
+  /** Admin "Create an account" note ({EMAIL}, {PASSWORD}); default = CREATE_ACCOUNT_NOTE_TEMPLATE. */
+  noteTemplate?: string;
   /** Account email ('' = none). */
   email: string;
   /** Password for this website ('' if none). */
@@ -46,8 +48,8 @@ export interface AccountContextInput {
 export function buildAccountContext(input: AccountContextInput): { context: AccountContext | null; missing: string[] } {
   if (!input.enabled) return { context: null, missing: [] };
   const missing = [
-    !input.email ? 'no email address set in the "Create an account" step settings (and no Email Connector)' : '',
-    !input.password ? 'no account password set in the "Create an account" step settings' : '',
+    !input.email ? 'no account email set in Settings → Applications (and no Email Connector)' : '',
+    !input.password ? 'no account password set in Settings → Applications' : '',
   ].filter(Boolean);
   if (missing.length) return { context: null, missing };
   return {
@@ -56,7 +58,7 @@ export function buildAccountContext(input: AccountContextInput): { context: Acco
       password: input.password,
       mailbox: input.mailbox,
       waitMs: input.codeWaitSec * 1000,
-      note: fillTemplate(CREATE_ACCOUNT_NOTE_TEMPLATE, { EMAIL: input.email, PASSWORD: PASSWORD_TOKEN }),
+      note: fillTemplate(input.noteTemplate || CREATE_ACCOUNT_NOTE_TEMPLATE, { EMAIL: input.email, PASSWORD: PASSWORD_TOKEN }),
       seen: new Set(),
     },
     missing: [],

@@ -29,6 +29,8 @@ interface FrameScan {
   /** Job advert words found on the page. */
   advertWords: string[];
   jobPosting: boolean;
+  /** Employer named in the page's Google job data ('' if none). */
+  employer: string;
   text: string;
 }
 
@@ -81,20 +83,31 @@ const SCAN_FN = `(cfg) => {
 
   // 4. Job advert words and Google job data.
   const advertWords = [...new Set([...text.matchAll(ADVERT)].map((m) => m[1].toLowerCase()))]
-  const jobPosting = [...document.querySelectorAll('script[type="application/ld+json"]')].some((s) => /"@type"\\s*:\\s*(\\[[^\\]]*)?"JobPosting"/.test(s.textContent || ''))
-  return { apply, advertWords, jobPosting, text: text.slice(0, 200000) }
+  const ld = [...document.querySelectorAll('script[type="application/ld+json"]')]
+  const jobPosting = ld.some((s) => /"@type"\\s*:\\s*(\\[[^\\]]*)?"JobPosting"/.test(s.textContent || ''))
+  let employer = ''
+  const findEmployer = (o) => {
+    if (!o || typeof o !== 'object' || employer) return
+    if (Array.isArray(o)) { o.forEach(findEmployer); return }
+    const org = o.hiringOrganization
+    if (org) employer = String((typeof org === 'string' ? org : org.name) || '').trim()
+    if (o['@graph']) findEmployer(o['@graph'])
+  }
+  for (const s of ld) { try { findEmployer(JSON.parse(s.textContent || '')) } catch {} }
+  return { apply, advertWords, jobPosting, employer: employer.slice(0, 200), text: text.slice(0, 200000) }
 }`;
 
 async function scanFrames(frames: Frame[], s: VerifyStepSettings): Promise<FrameScan> {
   const mailboxes = s.applyEmailWords.map((w) => w.trim().toLowerCase()).filter((w) => /^[a-z0-9._-]+$/.test(w)).map(escapeRe).join('|') || '(?!)';
   const cfg = { button: phrasesRe(s.applyButtonWords), form: phrasesRe(s.applyFormWords), email: phrasesRe(s.applyEmailWords), advert: phrasesRe(s.jobAdvertWords), mailboxes };
-  const all: FrameScan = { apply: [], advertWords: [], jobPosting: false, text: '' };
+  const all: FrameScan = { apply: [], advertWords: [], jobPosting: false, employer: '', text: '' };
   for (const f of frames) {
     const r = (await f.evaluate(`(${SCAN_FN})(${JSON.stringify(cfg)})`).catch(() => null)) as FrameScan | null;
     if (!r) continue;
     all.apply.push(...r.apply);
     all.advertWords.push(...r.advertWords);
     all.jobPosting ||= r.jobPosting;
+    all.employer ||= r.employer ?? '';
     all.text += `\n${r.text}`;
   }
   const seen = new Set<string>();
@@ -154,8 +167,10 @@ export async function verifyJobs(ctx: WorkflowContext, jobs: JobAdvert[], lists:
         await drop(job, 'no apply form, button or email', why);
         continue;
       }
-      kept.push(job);
-      await ctx.log.add('data', `Verified: ${job.title || job.url} — ${job.company}`, `${job.url}\n${why}\n${describe(scan.apply)}`);
+      // Job board adverts: the employer comes from the page's job data when it has one.
+      const verified = job.board && scan.employer ? { ...job, company: scan.employer } : job;
+      kept.push(verified);
+      await ctx.log.add('data', `Verified: ${verified.title || verified.url} — ${verified.company}`, `${verified.url}\n${why}\n${describe(scan.apply)}`);
     } catch (err) {
       if (ctx.signal.aborted) return null;
       await drop(job, `not live, ${errText(err)}`);

@@ -89,11 +89,6 @@ export function titleMatcher(jobTitle: string): (text: string) => number {
   return (text) => (res.every((r) => r.test(text)) ? Math.max(0, text.search(first)) : -1);
 }
 
-/** `chars` of text starting a little before the job title (or from the start if the title is not found). */
-export function snippetOf(text: string, titleAt: (t: string) => number, chars: number): string {
-  const start = Math.max(0, Math.max(0, titleAt(text)) - 200);
-  return text.slice(start, start + chars);
-}
 
 /** Runs `fn` over `items`, `limit` at a time. Stops starting new items once `signal` is aborted. */
 export async function pool<T>(items: T[], limit: number, signal: AbortSignal, fn: (item: T) => Promise<void>): Promise<void> {
@@ -144,7 +139,7 @@ export function extractJson(output: string): unknown {
 /** "Fail" label with model info for AI log lines. */
 export const aiLabel = (res: { model: string; webSearch: boolean }): string => `${res.model}${res.webSearch ? ', web search on' : ''}`;
 
-/** Per-step AI overrides: empty model / null web search = the AI connector's saved value. */
+/** Per-step AI overrides: empty model / null web search = the admin default (Admin → Settings). */
 export function stepAi(o: { model: string; webSearch: boolean | null } | undefined): { model?: string; webSearch?: boolean } {
   return { ...(o?.model ? { model: o.model } : {}), ...(typeof o?.webSearch === 'boolean' ? { webSearch: o.webSearch } : {}) };
 }

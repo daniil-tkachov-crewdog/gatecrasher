@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { dropBanned, getEntryData, judgePage, parseCompanies, parseJobs, parseTitles, parseUrls, titleMatcher } from '../index';
-import { DEFAULTS } from '../../settings/defaults';
+import { boardSearchUrl, dropBanned, getEntryData, judgePage, parseCompanies, parseTitles, pickBoardAdverts, titleMatcher } from '../index';
+import { ADMIN_DEFAULTS } from '../../settings/defaults';
 import type { SearchCriteria } from '../../shared/contracts';
 
 const criteria: SearchCriteria = {
@@ -10,7 +10,7 @@ const criteria: SearchCriteria = {
 
 describe('workflow steps', () => {
   it('entry data: unused / empty fields become "any" and drop out of lists', () => {
-    const { values, lists } = getEntryData(criteria, { ...DEFAULTS.entry_data, seniority: false });
+    const { values, lists } = getEntryData(criteria, { ...ADMIN_DEFAULTS.entry(), seniority: false });
     expect(values.JOB_TITLE).toBe('Frontend Developer');
     expect(values.SENIORITY).toBe('any');
     expect(values.COMPANIES).toBe('any');
@@ -30,24 +30,60 @@ describe('workflow steps', () => {
     expect(dropBanned(list).kept.map((c) => c.name)).toEqual(['Acme', 'X']);
   });
 
-  it('accepts only sent urls from verify answers', () => {
-    const jobs = parseJobs('{"jobs":[{"url":"https://a.com/1","title":"Dev","location":"London"},{"url":"https://evil.com","title":"x","location":""}]}', new Set(['https://a.com/1']));
-    expect(jobs).toEqual([{ url: 'https://a.com/1', title: 'Dev', location: 'London' }]);
-    expect(parseUrls('Here: ["https://a.com/1", "nope", "https://a.com/1"]')).toEqual(['https://a.com/1']);
-  });
-
   it('title matcher needs every meaningful word', () => {
     expect(titleMatcher('Frontend Developer')('Senior Frontend Developer (React)')).toBe(7);
     expect(titleMatcher('Frontend Developer')('Backend Developer')).toBe(-1);
   });
 
   it('judges database pages by title, location, seniority and job type', () => {
-    const lists = getEntryData(criteria, DEFAULTS.entry_data).lists;
+    const lists = getEntryData(criteria, ADMIN_DEFAULTS.entry()).lists;
     const page = (h1: string, body: string) => `<html><head><title>${h1}</title></head><body><h1>${h1}</h1><p>${body}</p></body></html>`;
     expect(judgePage(page('Senior Frontend Developer', 'London office, full-time'), lists)).toEqual({ keep: true, title: 'Senior Frontend Developer' });
     expect(judgePage(page('Junior Frontend Developer', 'London, full-time'), lists).keep).toBe(false);
     expect(judgePage(page('Senior Frontend Developer', 'Paris, full-time'), lists).keep).toBe(false);
     expect(judgePage(page('Senior Frontend Developer', 'London, part-time only'), lists).keep).toBe(false);
+  });
+
+  it('database filter uses only the criteria the admin ticked and the admin word lists', () => {
+    const lists = getEntryData({ ...criteria, sector: 'Fintech' }, ADMIN_DEFAULTS.entry()).lists;
+    const page = (h1: string, body: string) => `<html><head><title>${h1}</title></head><body><h1>${h1}</h1><p>${body}</p></body></html>`;
+    const f = ADMIN_DEFAULTS.dbFilter();
+    // Seniority off: a junior page is kept.
+    expect(judgePage(page('Junior Frontend Developer', 'London, full-time'), lists, { ...f, match: { ...f.match, seniority: false } }).keep).toBe(true);
+    // Admin word list: "Staff" now names Senior, "Senior" no longer does.
+    const words = { ...f, seniorityWords: { ...f.seniorityWords, senior: ['staff'] } };
+    expect(judgePage(page('Staff Frontend Developer', 'London, full-time'), lists, words).keep).toBe(true);
+    // Sector on: the page must name it.
+    const sector = { ...f, match: { ...f.match, sector: true } };
+    expect(judgePage(page('Senior Frontend Developer', 'London, full-time'), lists, sector).keep).toBe(false);
+    expect(judgePage(page('Senior Frontend Developer', 'London, full-time, fintech'), lists, sector).keep).toBe(true);
+    // "Full time" written with a space still counts as Full-time.
+    expect(judgePage(page('Senior Frontend Developer', 'London, full time'), lists).keep).toBe(true);
+  });
+
+  it('job board search URL: entry data URL-encoded, unused fields empty', () => {
+    const { values } = getEntryData({ ...criteria, location: 'London, UK' }, { ...ADMIN_DEFAULTS.entry(), seniority: false });
+    expect(boardSearchUrl('https://b.com/jobs?q={JOB_TITLE}&l={LOCATION}&lvl={SENIORITY}', values)).toBe('https://b.com/jobs?q=Frontend%20Developer&l=London%2C%20UK&lvl=');
+  });
+
+  it('job board results: keeps advert links on the board with the job title', () => {
+    const lists = getEntryData(criteria, ADMIN_DEFAULTS.entry()).lists;
+    const search = 'https://www.reed.co.uk/jobs?keywords=Frontend%20Developer';
+    const picked = pickBoardAdverts(
+      [
+        { url: 'https://www.reed.co.uk/jobs/senior-frontend-developer/55512345', text: 'Senior Frontend Developer' },
+        { url: 'https://www.reed.co.uk/jobs/backend-developer/55512346', text: 'Backend Developer' },
+        { url: 'https://www.reed.co.uk/jobs', text: 'Frontend Developer jobs' },
+        { url: 'https://www.reed.co.uk/account/login', text: 'Frontend Developer log in' },
+        { url: 'https://other.com/jobs/frontend-developer-1234567', text: 'Frontend Developer' },
+        { url: 'https://www.reed.co.uk/jobs/senior-frontend-developer/55512345', text: 'Frontend Developer' },
+      ],
+      search,
+      lists,
+    );
+    expect(picked.map((l) => l.url)).toEqual(['https://www.reed.co.uk/jobs/senior-frontend-developer/55512345']);
+    // Country subdomains of the board count as the board.
+    expect(pickBoardAdverts([{ url: 'https://uk.indeed.com/viewjob?jk=abc123', text: 'Frontend Developer' }], 'https://www.indeed.com/jobs?q=x', lists)).toHaveLength(1);
   });
 
   it('job title suggestions skip given titles', () => {

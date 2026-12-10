@@ -30,6 +30,8 @@ export interface VerificationDeps {
   fetchEmails?: (creds: MailboxCredentials, since: number, skip: Set<string>) => Promise<EmailWithText[]>;
   /** Defaults to 10 s; replaceable in tests. */
   pollMs?: number;
+  /** Admin "read the verification email" prompt ({SITE}, {EXPECTED}, {EMAILS}); default = VERIFY_EMAIL_PROMPT_TEMPLATE. */
+  promptTemplate?: string;
 }
 
 const msg = (err: unknown): string => (err instanceof Error ? err.message : String(err));
@@ -74,7 +76,7 @@ export async function waitForVerificationEmail(
     try {
       const emails = (await fetchEmails(mailbox, since - LOOKBACK_MS, ctx.seen)).slice(0, MAX_EMAILS_PER_ASK);
       if (emails.length) {
-        const prompt = fillTemplate(VERIFY_EMAIL_PROMPT_TEMPLATE, { SITE: siteUrl, EXPECTED: expected || '—', EMAILS: emails.map(emailBlock).join('\n\n') });
+        const prompt = fillTemplate(deps.promptTemplate || VERIFY_EMAIL_PROMPT_TEMPLATE, { SITE: siteUrl, EXPECTED: expected || '—', EMAILS: emails.map(emailBlock).join('\n\n') });
         const ai = await deps.log.task('ai', `AI task: read the verification email${who}`, prompt);
         const res = await deps.ai(prompt);
         await ai.end('done');

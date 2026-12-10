@@ -1,41 +1,21 @@
 // Contracts of the settings module: every per-user settings section stored in public.user_settings.
 import type {
-  AiConnectionStatus,
-  AiModelSettings,
   ApplySettings,
-  CandidateDataSettings,
   CVProfile,
   EmailConnectionStatus,
   EmailMessage,
   EmailProvider,
-  EntryDataSettings,
-  FilterStepSettings,
-  FormFieldsSettings,
   JobSource,
   PdfCvSettings,
   PersonalInfo,
   SearchCriteria,
-  WorkflowTextSetting,
 } from '../shared/contracts';
 
-/** Stored "Create an account" settings (the password lives in user_secrets). */
+/** Stored website account details (Settings → Applications; the fixed password lives in user_secrets). */
 export interface CreateAccountStored {
-  enabled: boolean;
   /** '' = the Email Connector address. */
   email: string;
   generatePassword: boolean;
-  codeWaitSec: number;
-}
-
-/** Stored AI connector state (the API key lives in user_secrets). */
-export interface AiConnectorStored {
-  keyName: string;
-  maskedKey: string;
-  model: string;
-  webSearch: boolean;
-  status: AiConnectionStatus;
-  message: string;
-  models: string[];
 }
 
 /** Stored email connector state (the password lives in user_secrets). */
@@ -50,19 +30,16 @@ export interface EmailConnectorStored {
   messages: EmailMessage[];
 }
 
-/** Section name in user_settings → its value. */
+/** Section name in user_settings → its value. Workflow rules and prompts are admin settings (shared/contracts/admin.ts). */
 export interface SettingsSections {
-  entry_data: EntryDataSettings;
-  candidate_data: CandidateDataSettings;
-  form_fields: FormFieldsSettings;
+  /** Settings → Applications: how long generated CVs are kept. */
   pdf_cv: PdfCvSettings;
-  filter: FilterStepSettings;
+  /** Dashboard "Where to look". */
   job_source: { source: JobSource };
-  text_settings: Record<WorkflowTextSetting, string>;
-  ai_options: Record<WorkflowTextSetting, AiModelSettings>;
+  /** Settings → Applications: website account email / password mode. */
   create_account: CreateAccountStored;
+  /** Settings → Applications: SMTP server for applying by email. */
   apply: ApplySettings;
-  ai_connector: AiConnectorStored;
   email_connector: EmailConnectorStored;
   dashboard: Partial<SearchCriteria>;
   /** Account → Personal Information. */

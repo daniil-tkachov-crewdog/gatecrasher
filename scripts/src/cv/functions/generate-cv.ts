@@ -1,13 +1,13 @@
 // CV Generation stage, for one job advert (workflow). Every step is logged:
-// 1 "Get candidate's data" — CV tab fields ticked in the step settings.
+// 1 "Get candidate's data" — CV tab fields ticked in Admin → Workflow → CV generation.
 // 2 "Get the job description text" — opens the advert in the run's browser tab and reads its text.
-// 3 "Customise the CV" — the editable AI prompt writes the CV as JSON (forced shape).
+// 3 "Customise the CV" — the admin AI prompt (with its model) writes the CV as JSON (forced shape).
 // 4 "Generate PDF customised CV" — renders an A4 PDF in the CV style chosen on the CV creation screen, saves it to the 'cvs' bucket and Account → Storage.
 // Ported from Job Spammer steps/cvGeneration.ts.
 import type { JobAdvert, StepLog, WorkflowContext } from '../../pipeline/types';
 import { readJobDescription } from '../../job-search/functions/browser-page';
 import { askUserForHelp } from '../../pipeline/ask-for-help';
-import { aiLabel, errText } from '../../job-search/functions/page-utils';
+import { aiLabel, errText, stepAi } from '../../job-search/functions/page-utils';
 import type { CvFile } from '../types';
 import { loadCandidateProfile } from './load-candidate-profile';
 import { renderCvPdf } from './render-cv-pdf';
@@ -34,8 +34,8 @@ export async function generateCv(ctx: WorkflowContext, job: JobAdvert, opts: { i
     // 1. Get candidate's data.
     if (!(await ctx.checkpoint())) return null;
     const step1 = await ctx.log.task('cv', `Step: Get candidate's data${who}`);
-    const candidate = loadCandidateProfile(ctx.settings.cvProfile, ctx.settings.candidateData, true);
-    if (candidate.json === '{}') return fail(step1, "No candidate's data", 'Fill in the CV tab (and tick its fields in "Get candidate\'s data")');
+    const candidate = loadCandidateProfile(ctx.settings.cvProfile, ctx.settings.cv.candidateFields, true);
+    if (candidate.json === '{}') return fail(step1, "No candidate's data", 'Fill in the CV tab');
     await step1.end('done', { details: `Career change mode: ${candidate.careerChangeMode ? 'ON' : 'OFF'}\n\n${candidate.json}` });
 
     // 2. Get the job description text.
@@ -78,11 +78,11 @@ export async function generateCv(ctx: WorkflowContext, job: JobAdvert, opts: { i
 
     // 3. Customise the CV.
     if (!(await ctx.checkpoint())) return null;
-    const prompt = buildCvPrompt(ctx.settings.texts.customiseCvPrompt, candidate, description);
+    const prompt = buildCvPrompt(ctx.settings.cv.customise.prompt, candidate, description);
     const step3 = await ctx.log.task('ai', `AI task: Customise the CV${who}`, prompt);
     let cv;
     try {
-      const res = await ctx.ai(prompt, { format: CV_FORMAT });
+      const res = await ctx.ai(prompt, { format: CV_FORMAT, ...stepAi(ctx.settings.cv.customise) });
       await ctx.log.add('ai', `AI output (${aiLabel(res)}): CV${who}`, res.output);
       cv = mergeGivenData(validateCv(res.output), candidate);
     } catch (err) {
@@ -99,8 +99,8 @@ export async function generateCv(ctx: WorkflowContext, job: JobAdvert, opts: { i
         userId: ctx.userId,
         pdf: await renderCvPdf(cv, ctx.settings.cvProfile?.cvStyle),
         name: ctx.settings.cvProfile?.name?.trim() || cv.personal.name,
-        idGeneration: ctx.settings.pdfCv.idGeneration,
-        retention: ctx.settings.pdfCv.retention,
+        idGeneration: ctx.settings.cv.idGeneration,
+        retention: ctx.settings.cvRetention,
         jobDescription: description,
         jobUrl: job.url,
         companyName: job.company,

@@ -1,0 +1,138 @@
+// Cleans an admin step setting (Admin → Workflow, Admin → Settings): unknown keys are dropped, wrong types, empty
+// prompts and out-of-range numbers fall back to the default. Used when loading and to validate what the admin sends.
+import {
+  ADMIN_STEPS,
+  JOB_TYPE_OPTIONS,
+  SENIORITY_OPTIONS,
+  VERIFY_WORD_LISTS,
+  type AdminSettings,
+  type AdminStep,
+  type AiPromptSettings,
+  type JobBoard,
+  type VerifyStepSettings,
+} from '../../shared/contracts';
+import { ADMIN_DEFAULTS, CODE_WAIT_MAX, CODE_WAIT_MIN, MAX_PAGES_MAX, MAX_PAGES_MIN } from '../defaults';
+import { bool, flags, int, obj, str, text, words } from './values';
+
+const model = (v: unknown): string => str(v, '').trim().slice(0, 100);
+
+function aiPrompt(v: unknown, d: AiPromptSettings): AiPromptSettings {
+  const s = obj(v);
+  return { prompt: text(s.prompt, d.prompt), model: model(s.model), webSearch: typeof s.webSearch === 'boolean' ? s.webSearch : null };
+}
+
+const slug = (s: string): string => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40);
+
+/** A board search URL must be http(s) and must use {JOB_TITLE} (otherwise every run would read the same page). */
+export function validBoardUrl(url: string): boolean {
+  try {
+    const u = new URL(url.replace(/\{[A-Z_]+\}/g, 'x'));
+    return /^https?:$/.test(u.protocol) && url.includes('{JOB_TITLE}');
+  } catch {
+    return false;
+  }
+}
+
+/** Job boards: bad rows (no name or an invalid search URL) are dropped; ids are kept unique. */
+export function cleanBoards(v: unknown, d: JobBoard[]): JobBoard[] {
+  if (!Array.isArray(v)) return d.map((b) => ({ ...b }));
+  const ids = new Set<string>();
+  const out: JobBoard[] = [];
+  for (const raw of v.slice(0, 50)) {
+    const b = obj(raw);
+    const name = str(b.name, '').trim().slice(0, 100);
+    const searchUrl = str(b.searchUrl, '').trim().slice(0, 1000);
+    if (!name || !validBoardUrl(searchUrl)) continue;
+    let id = slug(str(b.id, '')) || slug(name) || 'board';
+    for (let n = 2; ids.has(id); n++) id = `${slug(name) || 'board'}-${n}`;
+    ids.add(id);
+    out.push({
+      id,
+      name,
+      searchUrl,
+      enabled: bool(b.enabled, true),
+      applyOnBoard: bool(b.applyOnBoard, true),
+      needsLogin: bool(b.needsLogin, false),
+      maxPages: int(b.maxPages, 5, 1, 25),
+    });
+  }
+  return out;
+}
+
+const CLEANERS: { [K in AdminStep]: (v: unknown, d: AdminSettings[K]) => AdminSettings[K] } = {
+  ai: (v, d) => {
+    const s = obj(v);
+    return { model: model(s.model) || d.model, webSearch: bool(s.webSearch, d.webSearch) };
+  },
+  entry: (v, d) => flags(v, d),
+  webSearch: (v, d) => {
+    const s = obj(v);
+    return {
+      companiesPrompt: text(s.companiesPrompt, d.companiesPrompt),
+      agenciesPrompt: text(s.agenciesPrompt, d.agenciesPrompt),
+      model: model(s.model),
+      webSearch: s.webSearch !== false,
+      removalWords: words(s.removalWords, d.removalWords),
+      boards: cleanBoards(s.boards, d.boards),
+    };
+  },
+  verify: (v, d) => {
+    const s = obj(v);
+    return Object.fromEntries(VERIFY_WORD_LISTS.map(({ key }) => [key, words(s[key], d[key])])) as unknown as VerifyStepSettings;
+  },
+  dbSearch: (v, d) => {
+    const s = obj(v);
+    return {
+      maxAgeDays: int(s.maxAgeDays, d.maxAgeDays, 0, 3650),
+      maxLinksPerEntry: int(s.maxLinksPerEntry, d.maxLinksPerEntry, 0, 100_000),
+      concurrency: int(s.concurrency, d.concurrency, 1, 20),
+      timeoutSec: int(s.timeoutSec, d.timeoutSec, 5, 120),
+    };
+  },
+  dbFilter: (v, d) => {
+    const s = obj(v);
+    const sen = obj(s.seniorityWords);
+    const types = obj(s.jobTypeWords);
+    return {
+      match: flags(s.match, d.match),
+      seniorityWords: Object.fromEntries(SENIORITY_OPTIONS.map((o) => [o.value, words(sen[o.value], d.seniorityWords[o.value], 50)])) as AdminSettings['dbFilter']['seniorityWords'],
+      jobTypeWords: Object.fromEntries(JOB_TYPE_OPTIONS.map((o) => [o.value, words(types[o.value], d.jobTypeWords[o.value], 50)])) as AdminSettings['dbFilter']['jobTypeWords'],
+    };
+  },
+  cv: (v, d) => {
+    const s = obj(v);
+    return { candidateFields: flags(s.candidateFields, d.candidateFields), customise: aiPrompt(s.customise, d.customise), idGeneration: bool(s.idGeneration, d.idGeneration) };
+  },
+  account: (v, d) => {
+    const s = obj(v);
+    return {
+      enabled: bool(s.enabled, d.enabled),
+      codeWaitSec: int(s.codeWaitSec, d.codeWaitSec, CODE_WAIT_MIN, CODE_WAIT_MAX),
+      accountNote: text(s.accountNote, d.accountNote),
+      verifyEmail: aiPrompt(s.verifyEmail, d.verifyEmail),
+    };
+  },
+  form: (v, d) => {
+    const s = obj(v);
+    return {
+      formFields: flags(s.formFields, d.formFields),
+      fill: aiPrompt(s.fill, d.fill),
+      systemNote: text(s.systemNote, d.systemNote),
+      deepReadNote: text(s.deepReadNote, d.deepReadNote),
+      boardNote: text(s.boardNote, d.boardNote),
+      maxPages: int(s.maxPages, d.maxPages, MAX_PAGES_MIN, MAX_PAGES_MAX),
+    };
+  },
+  apply: (v, d) => {
+    const s = obj(v);
+    return { emailApply: bool(s.emailApply, d.emailApply), coverLetter: aiPrompt(s.coverLetter, d.coverLetter) };
+  },
+};
+
+export const isAdminStep = (s: string): s is AdminStep => (ADMIN_STEPS as readonly string[]).includes(s);
+
+/** An admin step setting merged with its defaults. `undefined` / null = the defaults. */
+export function resolveAdmin<K extends AdminStep>(step: K, value: unknown): AdminSettings[K] {
+  const d = ADMIN_DEFAULTS[step]();
+  return value == null ? d : CLEANERS[step](value, d);
+}

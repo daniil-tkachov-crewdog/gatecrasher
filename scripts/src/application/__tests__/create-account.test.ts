@@ -18,6 +18,11 @@ describe('create an account', () => {
     expect(withPassword('plain', context)).toBe('plain');
   });
 
+  it("uses the admin's account note", () => {
+    const { context } = buildAccountContext({ enabled: true, codeWaitSec: 60, noteTemplate: 'NOTE {EMAIL} / {PASSWORD}', email: 'me@mail.com', password: 'S3cret!', mailbox });
+    expect(context?.note).toBe(`NOTE me@mail.com / ${PASSWORD_TOKEN}`);
+  });
+
   it('generates unique strong passwords', () => {
     const a = generatePassword();
     expect(a).toHaveLength(16);

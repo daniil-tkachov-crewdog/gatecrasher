@@ -1,6 +1,8 @@
 // OpenAI client (Responses API), ported from Job Spammer core/ai/aiClient.ts + the connection check of aiSettings.ts.
-// Callers pass the user's decrypted key + model; nothing here reads storage.
-import type { AiConnectionStatus } from './contracts';
+// Callers pass the app's key (server AI_API_KEY) + the admin default model; nothing here reads storage.
+
+/** OpenAI key state shown in Admin → Settings. */
+export type AiConnectionStatus = 'missing' | 'checking' | 'connected' | 'invalid' | 'unverified';
 
 const RESPONSES_URL = 'https://api.openai.com/v1/responses';
 const MODELS_URL = 'https://api.openai.com/v1/models';
@@ -19,24 +21,24 @@ export interface JsonFormat {
 
 export interface AiCredentials {
   apiKey: string;
-  /** The AI connector's model. */
+  /** Admin default model (Admin → Settings). */
   model: string;
-  /** The AI connector's web search default. */
+  /** Admin default web search. */
   webSearch: boolean;
 }
 
 export interface AskOptions {
   signal?: AbortSignal;
   format?: JsonFormat;
-  /** Per-step override; '' / undefined = connector model. */
+  /** Per-step override; '' / undefined = the admin default model. */
   model?: string;
-  /** Per-step override; undefined = connector default. */
+  /** Per-step override; undefined = the admin default. */
   webSearch?: boolean;
 }
 
 /** Sends one prompt. Throws an Error with a readable message on any failure. */
 export async function askAi(creds: AiCredentials, prompt: string, opts: AskOptions = {}): Promise<{ model: string; output: string; webSearch: boolean }> {
-  if (!creds.apiKey) throw new Error('No OpenAI API key saved (Settings → AI connectors)');
+  if (!creds.apiKey) throw new Error('No OpenAI API key: set AI_API_KEY on the server');
   const model = opts.model || creds.model;
   if (!model) throw new Error('No AI model chosen');
   const webSearch = opts.webSearch ?? creds.webSearch;

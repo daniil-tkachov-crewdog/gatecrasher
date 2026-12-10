@@ -1,4 +1,4 @@
-import { askAi, type AiCredentials, type JsonFormat } from '../../shared/ai';
+import type { JsonFormat } from '../../shared/ai';
 import { fillTemplate } from '../../shared/template';
 import type { CandidateData, CvContent } from '../types';
 import { validateCv } from './validate-cv';
@@ -22,14 +22,6 @@ export const CV_FORMAT: JsonFormat = {
   }),
 };
 
-export interface TailorCvResult {
-  cv: CvContent;
-  prompt: string;
-  model: string;
-  webSearch: boolean;
-  /** Raw AI answer, for the logs. */
-  output: string;
-}
 
 /** The prompt of "Customise the CV" with its placeholders filled in. */
 export function buildCvPrompt(template: string, candidate: CandidateData, jobDescription: string, today = new Date()): string {
@@ -55,15 +47,3 @@ export function mergeGivenData(cv: CvContent, candidate: CandidateData): CvConte
   return out;
 }
 
-/** "Customise the CV": asks the AI to write the CV for one job description. Throws a readable Error on failure. */
-export async function tailorCv(
-  creds: AiCredentials,
-  promptTemplate: string,
-  candidate: CandidateData,
-  jobDescription: string,
-  signal?: AbortSignal,
-): Promise<TailorCvResult> {
-  const prompt = buildCvPrompt(promptTemplate, candidate, jobDescription);
-  const res = await askAi(creds, prompt, { format: CV_FORMAT, ...(signal ? { signal } : {}) });
-  return { cv: mergeGivenData(validateCv(res.output), candidate), prompt, model: res.model, webSearch: res.webSearch, output: res.output };
-}

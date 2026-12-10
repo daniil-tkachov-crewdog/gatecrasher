@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULTS } from '../../settings';
+import { ADMIN_DEFAULTS } from '../../settings';
 import { loadCandidateProfile, type CVProfile } from '../index';
 
 const profile: CVProfile = {
@@ -9,10 +9,10 @@ const profile: CVProfile = {
 };
 
 describe('loadCandidateProfile', () => {
-  it('returns {} without a profile', () => expect(loadCandidateProfile(null, DEFAULTS.candidate_data).json).toBe('{}'));
+  it('returns {} without a profile', () => expect(loadCandidateProfile(null, ADMIN_DEFAULTS.cv().candidateFields).json).toBe('{}'));
 
   it('keeps ticked, non-empty fields and drops AI-generated roles', () => {
-    const d = JSON.parse(loadCandidateProfile(profile, DEFAULTS.candidate_data).json);
+    const d = JSON.parse(loadCandidateProfile(profile, ADMIN_DEFAULTS.cv().candidateFields).json);
     expect(d.name).toBe('Jane');
     expect(d.email).toBeUndefined();
     expect(d.skills).toEqual(['TS']);
@@ -20,7 +20,7 @@ describe('loadCandidateProfile', () => {
   });
 
   it('marks AI roles for CV generation and respects unticked fields', () => {
-    const r = loadCandidateProfile(profile, { ...DEFAULTS.candidate_data, phone: false, careerChangeMode: false }, true);
+    const r = loadCandidateProfile(profile, { ...ADMIN_DEFAULTS.cv().candidateFields, phone: false, careerChangeMode: false }, true);
     const d = JSON.parse(r.json);
     expect(d.phone).toBeUndefined();
     expect(d.experience[0].aiGenerateRole).toBe(true);

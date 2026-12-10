@@ -3,36 +3,26 @@ import { DEFAULTS, resolveSection } from '../index';
 
 describe('resolveSection', () => {
   it('returns defaults for nothing saved', () => {
-    expect(resolveSection('filter', null)).toEqual(DEFAULTS.filter);
-    expect(resolveSection('entry_data', undefined)).toEqual(DEFAULTS.entry_data);
+    expect(resolveSection('pdf_cv', null)).toEqual(DEFAULTS.pdf_cv);
+    expect(resolveSection('create_account', undefined)).toEqual(DEFAULTS.create_account);
   });
 
-  it('merges saved values and drops unknown keys', () => {
-    const r = resolveSection('entry_data', { location: false, hacker: true });
-    expect(r.location).toBe(false);
-    expect(r.jobTitle).toBe(true);
-    expect('hacker' in r).toBe(false);
+  it('drops unknown keys and old admin-only fields', () => {
+    const r = resolveSection('create_account', { email: ' me@x.com ', enabled: false, codeWaitSec: 5, hacker: true });
+    expect(r).toEqual({ email: 'me@x.com', generatePassword: false });
+    expect(resolveSection('pdf_cv', { idGeneration: false, retention: '7d' })).toEqual({ retention: '7d' });
+    expect(resolveSection('apply', { emailApply: false, smtpHost: 'smtp.x.com', smtpPort: 0 })).toEqual({ smtpHost: 'smtp.x.com', smtpPort: 1 });
   });
 
-  it('falls back on wrong types and clamps numbers', () => {
-    const r = resolveSection('filter', { maxUrls: '9', concurrency: 0, aiCheck: { prompt: 5, model: 'gpt-x' } });
-    expect(r.maxUrls).toBe(DEFAULTS.filter.maxUrls);
-    expect(r.concurrency).toBe(1);
-    expect(r.aiCheck.model).toBe('gpt-x');
-    expect(r.aiCheck.prompt).toBe(DEFAULTS.filter.aiCheck.prompt);
-    expect(resolveSection('create_account', { codeWaitSec: 5 }).codeWaitSec).toBe(30);
-    expect(resolveSection('create_account', { codeWaitSec: 5000 }).codeWaitSec).toBe(900);
-  });
-
-  it('only allows company-website job sources', () => {
+  it('allows companies, agencies and job boards as job sources', () => {
     expect(resolveSection('job_source', { source: 'job-boards' }).source).toBe('companies');
     expect(resolveSection('job_source', { source: 'agencies' }).source).toBe('agencies');
+    expect(resolveSection('job_source', { source: 'boards' }).source).toBe('boards');
   });
 
-  it('keeps per-step AI options, null web search = connector default', () => {
-    const r = resolveSection('ai_options', { verifyJobsPrompt: { model: 'm', webSearch: true } });
-    expect(r.verifyJobsPrompt).toEqual({ model: 'm', webSearch: true });
-    expect(r.searchQuery).toEqual({ model: '', webSearch: null });
+  it('turns the removed Scripted search process into Web search', () => {
+    expect(resolveSection('dashboard', { searchProcess: 'scripted' }).searchProcess).toBe('ai');
+    expect(resolveSection('dashboard', { searchProcess: 'database' }).searchProcess).toBe('database');
   });
 
   it('keeps only known personal info fields as text', () => {

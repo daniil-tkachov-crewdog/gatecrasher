@@ -1,18 +1,4 @@
-// Default AI prompts for workflow steps. {X} placeholders are filled from the entry data. Users can edit them in Settings.
-export const JOB_SOURCES_PROMPT_TEMPLATE = `List {COMPANY_COUNT} real companies in {LOCATION} that hire "{JOB_TITLE}" for {SENIORITY} level, {JOB_TYPE} roles.
-Business sector: {SECTOR}.
-Prefer companies that are actively hiring for this role now.
-For each company give its main website domain and the direct URL of its careers/jobs page.
-Rules:
-- Only direct employers. No recruitment or staffing agencies, no "Confidential" or unnamed companies.
-- "domain" is the company's own real website domain (plain ASCII, e.g. company.com).
-- "careersUrl" must be on the company's own domain only (e.g. company.com/careers or careers.company.com).
-  Never use any other website or search result URLs.
-  If you cannot find the company's own careers page, use "".
-- No duplicate companies.
-Return only JSON, no other text, no citations:
-{"companies": [{"name": "Company", "domain": "company.com", "careersUrl": "https://company.com/careers"}]}`
-
+// Default AI prompts for workflow steps. {X} placeholders are filled in by the app. Admins edit them in Admin → Workflow.
 /** Admin → Workflow → Web search: finds the companies and their websites. Answer forced to {"companies": [{name, domain}]}. */
 export const WEB_SEARCH_COMPANIES_PROMPT_TEMPLATE = `Find {COMPANY_COUNT} real companies, each with its own website, that are most likely to hire a candidate for this job:
 - Job title: {JOB_TITLE}
@@ -98,60 +84,6 @@ Rules:
   If you cannot find the agency's own jobs page, use "".
 Return only JSON, no other text, no citations:
 {"companies": [{"name": "Agency", "domain": "agency.com", "careersUrl": "https://agency.com/jobs"}]}`
-
-export const JOB_LINKS_PROMPT_TEMPLATE = `Below are links from the careers pages of {COMPANY_NAME}, one per line as "link text → URL".
-Pick only links that are single job adverts matching: "{JOB_TITLE}" in {LOCATION}, {SENIORITY} level, {JOB_TYPE} roles, sector {SECTOR}.
-Ignore job lists, filters, categories and anything that is not one job advert.
-Return only JSON, no other text: ["https://...", "https://..."]. Return [] if none match.
-
-Links:
-{LINKS}`
-
-/**
- * Scripted search, "Filter out potential job adverts" → "AI check". Sent once per company with the collected URLs.
- * {URLS} — one URL per line
- */
-export const CAREER_LINKS_PROMPT_TEMPLATE = `Below are URLs collected from the website of {COMPANY_NAME} ({COMPANY_DOMAIN}), one per line.
-Keep only the URLs that certainly or most likely lead to career pages: single job adverts, job lists / vacancy pages,
-or careers pages where jobs are listed.
-Drop everything else (products, services, news, blog, team, events, contact, legal pages, etc.).
-We are looking for "{JOB_TITLE}" jobs in {LOCATION}, but do not drop a careers URL only because it does not name this job.
-Use the exact URLs given. Return {"urls": []} if none are career pages.
-Return only JSON, no other text:
-{"urls": ["https://..."]}
-
-URLs:
-{URLS}`
-
-/**
- * Scripted search, "Filter out potential job adverts" → "Decide whether to keep each page". Sent per company,
- * up to 20 pages per call.
- * {PAGES} — one block per page read: URL, page title, Google job data (if any) and the page text
- */
-export const KEEP_PAGES_PROMPT_TEMPLATE = `Below are pages read from the website of {COMPANY_NAME}.
-Keep only the pages that are, or most likely are, a job advert matching:
-"{JOB_TITLE}" in {LOCATION}, {SENIORITY} level, {JOB_TYPE} roles, sector {SECTOR}.
-Drop pages that are not a job advert or that advertise a different job or location.
-Use the exact URLs given. Return {"urls": []} if none match.
-Return only JSON, no other text:
-{"urls": ["https://..."]}
-
-Pages:
-{PAGES}`
-
-/**
- * Scripted search, "Verify them (AI)" step. Sent once per company with the pages the filter kept.
- * {PAGES} — one block per page: URL, page title and a short text snippet
- */
-export const VERIFY_JOBS_PROMPT_TEMPLATE = `Below are pages from the website of {COMPANY_NAME} that mention "{JOB_TITLE}" and {LOCATION}.
-Keep only pages that are ONE job advert (not a job list, not a news or team page) matching:
-"{JOB_TITLE}" in {LOCATION}, {SENIORITY} level, {JOB_TYPE} roles, sector {SECTOR}.
-Use the exact URLs given. Return {"jobs": []} if none match.
-Return only JSON, no other text:
-{"jobs": [{"url": "https://...", "title": "job title from the page", "location": "location from the page"}]}
-
-Pages:
-{PAGES}`
 
 /**
  * "Customise the CV" step. Filled from other steps:
@@ -286,7 +218,7 @@ Return only JSON, no other text:
  ]}`
 
 /**
- * "Create an account": added to the "Fill up the forms" prompt when the step is on (not editable).
+ * "Create an account": added to the "Fill the application form" prompt while an account step runs (Admin → Workflow → Create an account).
  * {EMAIL} — the account email from the step settings (or the Email Connector address)
  * {PASSWORD} — a placeholder the app replaces with the real password (the AI never sees it)
  */
@@ -341,7 +273,7 @@ Return only JSON, no other text:
 
 
 /**
- * Fill the application form: added to every form prompt by the app (not editable), so the app can tell which workflow
+ * Fill the application form: added to every form prompt (Admin → Workflow → Fill the application form), so the app can tell which workflow
  * step a page belongs to and how the advert wants applications.
  */
 export const APPLY_SYSTEM_NOTE = `
@@ -401,3 +333,19 @@ Rules:
 
 Return only JSON, no other text:
 {"subject": "string", "body": "string"}`
+
+/**
+ * Fill the application form: added when the job advert was found on a job board.
+ * {BOARD} — the board name; {APPLY_RULE} — apply on the board, or go to the employer's own site
+ */
+export const BOARD_NOTE_TEMPLATE = `
+
+JOB BOARD: this job advert is on the job board {BOARD}.
+{APPLY_RULE}
+- Never apply to a different job than the one in the advert. Ignore "similar jobs" and ads on the board.`
+
+/** {APPLY_RULE} of BOARD_NOTE_TEMPLATE. */
+export const BOARD_APPLY_ON_BOARD = `- Apply on the board if it has its own Apply / Easy Apply form for this job. If the board's Apply button sends you to the
+  employer's website, carry on there: fill the employer's application form.`
+export const BOARD_APPLY_ON_EMPLOYER = `- Do not apply through the board's own form. Click the link / button that opens the employer's own website or application
+  page (e.g. "Apply on company site"), then fill the application form there. If there is no such link, use status "cannot_apply".`

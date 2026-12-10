@@ -15,4 +15,3 @@ export {
   type AccountContextInput,
 } from './functions/create-account';
 export { waitForVerificationEmail, parseVerificationAnswer, emailBlock, type VerificationEmail, type VerificationDeps } from './functions/wait-for-verification-email';
-export type * from './types';

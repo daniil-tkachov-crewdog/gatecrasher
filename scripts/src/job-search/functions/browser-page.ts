@@ -15,14 +15,15 @@ const SETTLE_STABLE_POLLS = 4;
 const MAX_PAGES = 25;
 
 // Runs in the page: every link as { url, text }, junk removed, de-duplicated (longest text kept).
-const COLLECT_LINKS_JS = `(() => {
+// `allHosts` = keep links on social / job-listing hosts too (job board result pages).
+const collectLinksJs = (allHosts: boolean): string => `((allHosts) => {
   const JUNK_HOST = /(^|\\.)(facebook|twitter|x|instagram|linkedin|youtube|tiktok|pinterest|glassdoor|threads|whatsapp)\\.com$/i
   const JUNK_PATH = /(privacy|cookie|terms|legal|accessibility|sitemap|modern-slavery|login|log-in|signin|sign-in|register|signup|sign-up)/i
   const out = new Map()
   for (const a of document.querySelectorAll('a[href]')) {
     let u
     try { u = new URL(a.href, location.href) } catch { continue }
-    if (!/^https?:$/.test(u.protocol) || JUNK_HOST.test(u.hostname) || JUNK_PATH.test(u.pathname)) continue
+    if (!/^https?:$/.test(u.protocol) || (!allHosts && JUNK_HOST.test(u.hostname)) || JUNK_PATH.test(u.pathname)) continue
     u.hash = ''
     const url = u.href
     if (url === location.href.split('#')[0]) continue
@@ -31,7 +32,7 @@ const COLLECT_LINKS_JS = `(() => {
     if (prev === undefined || text.length > prev.length) out.set(url, text)
   }
   return [...out].map(([url, text]) => ({ url, text }))
-})()`;
+})(${allHosts})`;
 
 const LINK_COUNT_JS = `document.readyState + ':' + document.querySelectorAll('a[href]').length`;
 
@@ -109,8 +110,18 @@ export async function settle(page: Page, signal: AbortSignal): Promise<void> {
   }
 }
 
-/** Opens the careers page and collects links from up to 25 pages ("Next" / "Load more"). */
-export async function collectLinks(page: Page, startUrl: string, signal: AbortSignal): Promise<{ links: PageLink[]; pages: number }> {
+/**
+ * Opens the careers page (or a job board's results page) and collects links from up to `maxPages` pages
+ * ("Next" / "Load more"; default 25). `allHosts` keeps links on social / job-listing hosts (job boards).
+ */
+export async function collectLinks(
+  page: Page,
+  startUrl: string,
+  signal: AbortSignal,
+  opts: { allHosts?: boolean; maxPages?: number } = {},
+): Promise<{ links: PageLink[]; pages: number }> {
+  const js = collectLinksJs(!!opts.allHosts);
+  const maxPages = opts.maxPages ?? MAX_PAGES;
   const all = new Map<string, string>();
   const addAll = (links: PageLink[]): number => {
     let added = 0;
@@ -124,26 +135,20 @@ export async function collectLinks(page: Page, startUrl: string, signal: AbortSi
 
   await navigate(page, startUrl);
   await settle(page, signal);
-  addAll(await run<PageLink[]>(page, COLLECT_LINKS_JS));
+  addAll(await run<PageLink[]>(page, js));
 
   let pages = 1;
-  while (pages < MAX_PAGES && !signal.aborted) {
+  while (pages < maxPages && !signal.aborted) {
     const clicked = await run<boolean>(page, CLICK_NEXT_JS).catch(() => false);
     if (!clicked) break;
     await settle(page, signal);
-    const added = addAll(await run<PageLink[]>(page, COLLECT_LINKS_JS).catch(() => []));
+    const added = addAll(await run<PageLink[]>(page, js).catch(() => []));
     if (added === 0) break;
     pages++;
   }
   return { links: [...all].map(([url, text]) => ({ url, text })), pages };
 }
 
-/** Visible text of a page after it is built. */
-export async function browserText(page: Page, url: string, signal: AbortSignal): Promise<string> {
-  await navigate(page, url);
-  await settle(page, signal);
-  return run<string>(page, `document.body ? document.body.innerText : ''`);
-}
 
 /** Job advert text of a page (JobPosting data, main block or body). */
 export async function readJobDescription(page: Page, url: string, signal: AbortSignal): Promise<string> {

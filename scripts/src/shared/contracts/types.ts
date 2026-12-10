@@ -5,8 +5,8 @@ export type JobType = 'full-time' | 'part-time' | 'remote' | 'on-site' | 'hybrid
 
 export type Seniority = 'trainee' | 'entry' | 'junior' | 'mid' | 'senior' | 'lead'
 
-/** Where the Job Search stage looks (Settings → Workflow → "Where to look"), one at a time. */
-export type JobSource = 'companies' | 'agencies'
+/** Where the Job Search stage looks (Dashboard "Where to look"), one at a time. */
+export type JobSource = 'companies' | 'agencies' | 'boards'
 
 /** What the user wants to search for (Dashboard form). */
 export interface SearchCriteria {
@@ -20,45 +20,22 @@ export interface SearchCriteria {
   seniority: Seniority[]
   /** Business sector the user wants to work in (optional), e.g. Hospitality. */
   sector: string
-  /** How many companies the AI should find in the "Identify job sources" step. */
+  /** How many companies the AI should find in the Web search step (not used for job boards). */
   companyCount: number
-  /** Which branch runs the Job Search stage: scripted or AI-based. */
+  /** Which branch runs the Job Search stage: Web search or Database search. */
   searchProcess: SearchProcess
   /** True = after the Job Search stage the run waits for the user to tick the jobs to apply to on the Dashboard. */
   chooseJobs?: boolean
 }
 
 /** Job Search stage branch chosen on the Dashboard. */
-export type SearchProcess = 'scripted' | 'ai' | 'database'
+export type SearchProcess = 'ai' | 'database'
 
 /** Dashboard fields the user can include in / exclude from the job search. */
 export type EntryField = Exclude<keyof SearchCriteria, 'companyCount' | 'searchProcess' | 'jobTitles'>
 
-/** Editable text settings of workflow steps. */
-export type WorkflowTextSetting =
-  | 'searchQuery'
-  | 'jobSourcesPrompt'
-  | 'agencySourcesPrompt'
-  | 'jobLinksPrompt'
-  | 'verifyJobsPrompt'
-  | 'customiseCvPrompt'
-  | 'applyFormPrompt'
-  | 'coverLetterPrompt'
-
 /** Settings for the "Get the entry data" step: true = the field is used in the search. */
 export type EntryDataSettings = Record<EntryField, boolean>
-
-/** Admin settings of the "Web search" step (Admin → Workflow). */
-export interface WebSearchStepSettings {
-  /** AI prompt that finds the companies and their websites. {X} placeholders come from the entry data. */
-  companiesPrompt: string
-  /** OpenAI model for this call; '' = each user's AI connector model. */
-  model: string
-  /** Lets the AI use web search for this call. */
-  webSearch: boolean
-  /** Website scan: a link is removed when its path contains any of these words. */
-  removalWords: string[]
-}
 
 /** CV tab fields that can be used in CV generation ("Get candidate's data" step). */
 export type CandidateField =
@@ -197,38 +174,9 @@ export type CvRetention = 'after-application' | '7d' | '14d' | '30d' | '3m' | '6
 /** Look of the generated PDF CV (CV creation screen). */
 export type CvStyle = 'classic' | 'sidebar' | 'minimal' | 'executive' | 'banner' | 'timeline' | 'grid' | 'compact' | 'creative' | 'elegant'
 
-/** Settings of the "Generate PDF customised CV" workflow step. */
+/** User setting (Settings → Applications): how long the user's generated CVs are kept. */
 export interface PdfCvSettings {
-  /** Add a unique ID to the file name: "Fullname-ID.pdf". */
-  idGeneration: boolean
   retention: CvRetention
-}
-
-/** One AI call of a workflow step: editable prompt, model ('' = the model saved in AI connectors), web search on/off. */
-export interface AiCallSettings {
-  prompt: string
-  model: string
-  webSearch: boolean
-}
-
-/** Model + web search of a prompt-only step. model '' / webSearch null = the AI connector's saved value. */
-export interface AiModelSettings {
-  model: string
-  webSearch: boolean | null
-}
-
-/** Settings of the Scripted search step "Filter out potential job adverts" (one block per inner step). */
-export interface FilterStepSettings {
-  /** 1. Collect URLs: max URLs collected per company. */
-  maxUrls: number
-  /** 2. AI check: keeps only URLs that lead to career pages. */
-  aiCheck: AiCallSettings
-  /** 3. Read each page: seconds to wait for each page. */
-  timeoutSec: number
-  /** 3. Read each page: pages read at the same time. */
-  concurrency: number
-  /** 4. Decide whether to keep each page (AI). */
-  aiKeep: AiCallSettings
 }
 
 /** User profile used to generate CVs (CV screen). */
@@ -263,23 +211,6 @@ export interface CVExperience {
   /** When true, AI writes the role description instead of `role`. */
   aiGenerateRole: boolean
   years: string
-}
-
-/** OpenAI connection state shown by the AI connectors status dot. */
-export type AiConnectionStatus = 'missing' | 'checking' | 'connected' | 'invalid' | 'unverified'
-
-/** AI connector info sent to the UI. The full API key never leaves the server. */
-export interface AiConnectorInfo {
-  keyName: string
-  maskedKey: string
-  status: AiConnectionStatus
-  message?: string
-  /** Selected OpenAI model id ('' = none chosen yet). */
-  model: string
-  /** Model ids available for the saved key (empty until the connection is checked). */
-  models: string[]
-  /** Let the AI model search the internet itself (OpenAI web search tool). */
-  webSearch: boolean
 }
 
 /** Email providers offered in Settings → Email Connector ('custom' = any IMAP server). */
@@ -322,34 +253,34 @@ export interface EmailConnectorInfo {
   messages: EmailMessage[]
 }
 
-/** "Create an account" step settings sent to the UI. The password never leaves the server. */
+/** User's website account details (Settings → Applications) sent to the UI. The password never leaves the server. */
 export interface CreateAccountSettings {
-  enabled: boolean
   /** Email used for every new account ('' = the Email Connector address). */
   email: string
   hasPassword: boolean
   /** True = the app makes a unique password for each new account (saved in Account → Storage → Accounts). */
   generatePassword: boolean
-  /** How long to wait for the verification email, in seconds. */
-  codeWaitSec: number
 }
 
-/** "Create an account" settings sent by the UI. `password` empty = keep the saved one. */
+/** Website account details sent by the UI. `password` empty = keep the saved one. */
 export interface CreateAccountInput {
-  enabled: boolean
   email: string
   password: string
   generatePassword: boolean
-  codeWaitSec: number
 }
 
-/** Settings of the "Apply" step: applying by email when the job advert asks for it. */
+/** User's SMTP server for applying by email (Settings → Applications). */
 export interface ApplySettings {
-  /** Send the CV + an AI cover letter from the Email Connector mailbox when the advert says to apply by email. */
-  emailApply: boolean
   /** SMTP server ('' = worked out from the Email Connector provider). */
   smtpHost: string
   smtpPort: number
+}
+
+/** Settings → Applications: the user's own application details. */
+export interface ApplicationsSettings {
+  account: CreateAccountSettings
+  pdfCv: PdfCvSettings
+  apply: ApplySettings
 }
 
 /** What the app last did with an account on a website. */

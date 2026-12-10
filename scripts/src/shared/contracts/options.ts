@@ -1,10 +1,9 @@
 // Fixed option lists shown in dropdowns and settings (job type, seniority, job sources, entry fields, CV retention, email providers).
-// Job search uses companies' own websites only.
+// Job search uses companies' and agencies' own websites, or the job boards set in Admin → Workflow → Web search.
 import type { CandidateField, CvRetention, CvStyle, EmailProvider, EntryField, FormField, JobSource, JobType, SearchProcess, Seniority } from './types'
 
 export const SEARCH_PROCESS_OPTIONS: { value: SearchProcess; label: string }[] = [
-  { value: 'scripted', label: 'Scripted' },
-  { value: 'ai', label: 'AI-based' },
+  { value: 'ai', label: 'Web Search' },
   { value: 'database', label: 'Database Search' }
 ]
 
@@ -28,17 +27,18 @@ export const SENIORITY_OPTIONS: { value: Seniority; label: string }[] = [
 
 export const JOB_SOURCE_OPTIONS: { value: JobSource; label: string; disabled?: boolean }[] = [
   { value: 'companies', label: 'Direct companies' },
-  { value: 'agencies', label: 'Recruitment agencies' }
+  { value: 'agencies', label: 'Recruitment agencies' },
+  { value: 'boards', label: 'Job boards' }
 ]
 
 export const searchProcessLabel = (process: SearchProcess | undefined): string =>
-  SEARCH_PROCESS_OPTIONS.find((o) => o.value === process)?.label ?? 'AI-based'
+  SEARCH_PROCESS_OPTIONS.find((o) => o.value === process)?.label ?? 'Web Search'
 
 /** Words used in UI labels and logs for the chosen job source ("Company name" / "Agency name", ...). */
 export function jobSourceWords(source: JobSource): { one: string; many: string; One: string; Many: string } {
-  return source === 'agencies'
-    ? { one: 'agency', many: 'agencies', One: 'Agency', Many: 'Agencies' }
-    : { one: 'company', many: 'companies', One: 'Company', Many: 'Companies' }
+  if (source === 'agencies') return { one: 'agency', many: 'agencies', One: 'Agency', Many: 'Agencies' }
+  if (source === 'boards') return { one: 'job board', many: 'job boards', One: 'Job board', Many: 'Job boards' }
+  return { one: 'company', many: 'companies', One: 'Company', Many: 'Companies' }
 }
 
 /** Dashboard field labels, in the same order as on the Dashboard. */

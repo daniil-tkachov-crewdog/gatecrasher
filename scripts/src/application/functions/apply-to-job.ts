@@ -1,18 +1,21 @@
-// Application stage for one job advert, after its CV is ready. Steps (Settings → Workflow):
+// Application stage for one job advert, after its CV is ready. Steps (Admin → Workflow; prompts, models and rules there):
 // 4 "Create an account"       — only when the site puts a sign-up / log-in wall in front of the form; skipped otherwise.
 // 5 "Fill the application form" — the AI reads each page (fields with ids) and answers with actions the app carries out.
 //                                 Personal Information fields that are filled in are used; anything else the AI decides.
 // 6 "Apply"                   — the click that sends the application and its confirmation; or, when the advert asks to
 //                                 apply by email, the CV + an AI cover letter sent from the user's mailbox.
+// Adverts from a job board: applied to on the board when its "Apply on board" tick is on and it has its own form;
+// otherwise the app follows the advert to the employer's own site.
 // Stuck (the same error twice on a page, or the AI cannot go on): the AI reads the whole page and the job advert and tries
 // again; if that fails too, it asks the user for help in the Browser tab (see pipeline/ask-for-help.ts).
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Page } from 'playwright-core';
-import { APPLY_SYSTEM_NOTE, DEEP_READ_NOTE_TEMPLATE, type CvFile, type SiteAccountStatus } from '../../shared/contracts';
+import { BOARD_APPLY_ON_BOARD, BOARD_APPLY_ON_EMPLOYER, type CvFile, type SiteAccountStatus } from '../../shared/contracts';
 import { fillTemplate } from '../../shared/template';
 import { loadCandidateProfile } from '../../cv/functions/load-candidate-profile';
+import { removeCvAfterApplication } from '../../cv/functions/purge-cvs';
 import { aiLabel, errText, extractJson, stepAi } from '../../job-search/functions/page-utils';
 import { askUserForHelp } from '../../pipeline/ask-for-help';
 import type { JobAdvert, StepLog, WorkflowContext } from '../../pipeline/types';
@@ -21,8 +24,6 @@ import { describeAction, describeFields, readFormPage, readFullText, runAction, 
 import { applicationAddress, parseApplicationEmail, sendEmailApplication, smtpServer, COVER_LETTER_FORMAT } from './send-email-application';
 import { waitForVerificationEmail } from './wait-for-verification-email';
 
-/** Most pages one application may go through. */
-const MAX_PAGES = 40;
 /** Same error this many times on a page → the AI reads the whole page. */
 const DEEP_READ_AFTER = 2;
 const MAX_HISTORY_LINES = 60;
@@ -83,12 +84,21 @@ export function parseFormAnswer(output: string): FormAnswer {
   };
 }
 
-/** Personal Information for the prompt: ticked fields; empty ones are sent as "" so the AI decides them. */
+/** Personal Information for the prompt: fields ticked by the admin; empty ones are sent as "" so the AI decides them. */
 export function personalInfoJson(ctx: WorkflowContext): string {
-  const { personalInfo, formFields } = ctx.settings.application;
+  const { personalInfo } = ctx.settings.application;
+  const formFields = ctx.settings.form.formFields;
   const out = Object.fromEntries(Object.entries(personalInfo).filter(([k]) => formFields[k as keyof typeof formFields]).map(([k, v]) => [k, v.trim()]));
   return JSON.stringify(out, null, 2);
 }
+
+const hostOf = (url: string): string => {
+  try {
+    return new URL(url).hostname.replace(/^www\./, '');
+  } catch {
+    return '';
+  }
+};
 
 const fileSafe = (name: string) => name.replace(/[\\/:*?"<>|]+/g, '-');
 
@@ -106,6 +116,8 @@ async function cvOnDisk(ctx: WorkflowContext, cv: CvFile): Promise<{ path: strin
 export async function applyToJob(ctx: WorkflowContext, job: JobAdvert, cv: CvFile, opts: ApplyOptions): Promise<ApplyResult | null> {
   const who = ` — ${job.company}${job.title ? `: ${job.title}` : ''}`;
   const app = ctx.settings.application;
+  const { account: accountRules, form: formRules, apply: applyRules } = ctx.settings;
+  const maxPages = formRules.maxPages;
   let file: Awaited<ReturnType<typeof cvOnDisk>> | null = null;
 
   // Timed log entries of steps 4-6 (opened when the step starts, closed when it ends).
@@ -118,7 +130,14 @@ export async function applyToJob(ctx: WorkflowContext, job: JobAdvert, cv: CvFil
   };
   const result = async (status: ApplyStatus, reason: string): Promise<ApplyResult> => {
     await endSteps(status === 'submitted' ? 'done' : 'failed', reason);
-    if (status === 'submitted') await ctx.log.add('apply', `Application submitted${who}`, `${job.url}\n${reason}`);
+    if (status === 'submitted') {
+      await ctx.log.add('apply', `Application submitted${who}`, `${job.url}\n${reason}`);
+      // Settings → Applications "Keep CVs for: Delete after application".
+      if (ctx.settings.cvRetention === 'after-application') {
+        const removed = await removeCvAfterApplication(ctx.db, ctx.userId, cv.id).catch(() => [] as string[]);
+        if (removed.length) await ctx.log.add('cv', `CV deleted after the application: ${removed.join(', ')}${who}`);
+      }
+    }
     else await ctx.log.add(status === 'action-required' ? 'apply' : 'error', `Application not sent${who}`, `${job.url}\n${reason}`);
     return { status, reason };
   };
@@ -130,7 +149,7 @@ export async function applyToJob(ctx: WorkflowContext, job: JobAdvert, cv: CvFil
   try {
     file = await cvOnDisk(ctx, cv);
     const page: Page = await ctx.page();
-    const candidate = loadCandidateProfile(ctx.settings.cvProfile, ctx.settings.candidateData).json;
+    const candidate = loadCandidateProfile(ctx.settings.cvProfile, ctx.settings.cv.candidateFields).json;
     const personal = personalInfoJson(ctx);
     const description = (cv.jobDescription || '').slice(0, MAX_DESCRIPTION_CHARS);
     const history: string[] = [];
@@ -181,10 +200,23 @@ export async function applyToJob(ctx: WorkflowContext, job: JobAdvert, cv: CvFil
     await ctx.log.add('apply', `Application started${who}`, `${job.url}\nCV: ${cv.fileName}`);
     await page.goto(job.url, { waitUntil: 'domcontentloaded', timeout: 120_000 });
     await waitForPage(page);
+    const boardNote = job.board
+      ? fillTemplate(formRules.boardNote, { BOARD: job.board.name, APPLY_RULE: job.board.applyOnBoard ? BOARD_APPLY_ON_BOARD : BOARD_APPLY_ON_EMPLOYER })
+      : '';
+    if (job.board) {
+      await ctx.log.add('apply', `Job board advert (${job.board.name}): ${job.board.applyOnBoard ? 'apply on the board if it has its own form, else on the employer site' : 'apply on the employer site'}${who}`, job.url);
+    }
+    let lastHost = hostOf(page.url());
 
-    for (let i = 0; i < MAX_PAGES; i++) {
+    for (let i = 0; i < maxPages; i++) {
       if (!(await ctx.checkpoint())) return stopped();
       const form: FormPage = await readFormPage(page);
+      const host = hostOf(form.url);
+      if (host && lastHost && host !== lastHost) {
+        remember(`--- moved to another website: ${host}`);
+        await ctx.log.add('apply', `Moved from ${lastHost} to ${host}${who}`, form.url);
+      }
+      if (host) lastHost = host;
       if (form.signature !== lastSignature) {
         // Moved on: a new page (or the page changed).
         if (lastSignature) remember(`--- next page: ${form.url}`);
@@ -201,7 +233,7 @@ export async function applyToJob(ctx: WorkflowContext, job: JobAdvert, cv: CvFil
 
       // Ask the AI what to do on this page.
       let prompt =
-        fillTemplate(ctx.settings.texts.applyFormPrompt, {
+        fillTemplate(formRules.fill.prompt, {
           JOB_URL: job.url,
           TODAY: new Date().toISOString().slice(0, 10),
           CANDIDATE_DATA: candidate,
@@ -211,10 +243,11 @@ export async function applyToJob(ctx: WorkflowContext, job: JobAdvert, cv: CvFil
           PAGE: form.summary,
           FIELDS: describeFields(form.fields),
         }) +
-        APPLY_SYSTEM_NOTE +
+        formRules.systemNote +
+        boardNote +
         (account?.note ?? '');
       if (deep)
-        prompt += fillTemplate(DEEP_READ_NOTE_TEMPLATE, {
+        prompt += fillTemplate(formRules.deepReadNote, {
           PROBLEMS: problems.map((p) => `- ${p}`).join('\n'),
           FULL_PAGE: await readFullText(page),
           JOB_DESCRIPTION: description || '(not available)',
@@ -222,7 +255,7 @@ export async function applyToJob(ctx: WorkflowContext, job: JobAdvert, cv: CvFil
       const task = await ctx.log.task('ai', `AI task: ${deep ? 'read the whole page and ' : ''}fill the application page${who}`, prompt);
       let answer: FormAnswer;
       try {
-        const res = await ctx.ai(prompt, stepAi(ctx.settings.aiOptions.applyFormPrompt));
+        const res = await ctx.ai(prompt, stepAi(formRules.fill));
         await task.end('done');
         await ctx.log.add('ai', `AI output (${aiLabel(res)}): application page${who}`, res.output);
         answer = parseFormAnswer(res.output);
@@ -278,12 +311,12 @@ export async function applyToJob(ctx: WorkflowContext, job: JobAdvert, cv: CvFil
             continue;
           }
           applyStep = await ctx.log.task('apply', `Step 6: Apply — by email to ${to}${who}`, job.url);
-          if (!app.apply.emailApply) return result('unsuccessful', `The advert asks to apply by email (${to}); "Apply by email" is off in the Apply step settings`);
+          if (!applyRules.emailApply) return result('unsuccessful', `The advert asks to apply by email (${to}); applying by email is turned off`);
           if (!app.mailbox) {
             await ctx.log.add('action-required', `Email is not connected: cannot apply by email${who}`, `The advert asks to send the CV to ${to}. Connect a mailbox in Settings → Email Connector.`);
             return result('action-required', `Apply by email to ${to}: no mailbox connected (Settings → Email Connector)`);
           }
-          const coverPrompt = fillTemplate(ctx.settings.texts.coverLetterPrompt, {
+          const coverPrompt = fillTemplate(applyRules.coverLetter.prompt, {
             JOB_URL: job.url,
             COMPANY: job.company,
             JOB_TITLE: job.title || '(see the advert)',
@@ -296,7 +329,7 @@ export async function applyToJob(ctx: WorkflowContext, job: JobAdvert, cv: CvFil
           const ai = await ctx.log.task('ai', `AI task: write the application email${who}`, coverPrompt);
           let mail: { subject: string; body: string };
           try {
-            const res = await ctx.ai(coverPrompt, { format: COVER_LETTER_FORMAT, ...stepAi(ctx.settings.aiOptions.coverLetterPrompt) });
+            const res = await ctx.ai(coverPrompt, { format: COVER_LETTER_FORMAT, ...stepAi(applyRules.coverLetter) });
             await ai.end('done');
             await ctx.log.add('ai', `AI output (${aiLabel(res)}): application email${who}`, res.output);
             mail = parseApplicationEmail(res.output);
@@ -306,7 +339,7 @@ export async function applyToJob(ctx: WorkflowContext, job: JobAdvert, cv: CvFil
             return result('unsuccessful', `Apply by email: the email could not be written (${errText(err)})`);
           }
           if (!(await ctx.checkpoint())) return stopped();
-          const server = smtpServer(app.apply, app.mailbox.provider, app.mailbox.host);
+          const server = smtpServer(app.smtp, app.mailbox.provider, app.mailbox.host);
           try {
             const id = await sendEmailApplication(app.mailbox, server, {
               to,
@@ -347,9 +380,9 @@ export async function applyToJob(ctx: WorkflowContext, job: JobAdvert, cv: CvFil
             }
           }
           if (!password) password = app.account.generatePassword ? generatePassword() : app.account.password;
-          const built = buildAccountContext({ enabled: app.account.enabled, codeWaitSec: app.account.codeWaitSec, email, password, mailbox: app.mailbox });
+          const built = buildAccountContext({ enabled: accountRules.enabled, codeWaitSec: accountRules.codeWaitSec, noteTemplate: accountRules.accountNote, email, password, mailbox: app.mailbox });
           if (!built.context) {
-            const why = app.account.enabled ? `Create an account: ${built.missing.join('; ')}` : 'the site needs an account and the "Create an account" step is turned off';
+            const why = accountRules.enabled ? `Create an account: ${built.missing.join('; ')}` : 'the site needs an account and creating accounts is turned off';
             await ctx.log.add('action-required', `Cannot create an account${who}`, `${form.url}\n${why}`);
             const answer = await askHelp(`${why}. Sign up or log in yourself in the Browser tab, then click "Done, continue".`);
             if (answer === 'stopped') return stopped();
@@ -385,7 +418,14 @@ export async function applyToJob(ctx: WorkflowContext, job: JobAdvert, cv: CvFil
             if (help === 'skip') return result('action-required', `Email verification needed on ${form.url}: no mailbox connected`);
             continue;
           }
-          const found = await waitForVerificationEmail({ log: ctx.log, ai: (p) => ctx.ai(p), signal: ctx.signal }, account, form.url, answer.note, accountSince, who);
+          const found = await waitForVerificationEmail(
+            { log: ctx.log, ai: (p) => ctx.ai(p, stepAi(accountRules.verifyEmail)), signal: ctx.signal, promptTemplate: accountRules.verifyEmail.prompt },
+            account,
+            form.url,
+            answer.note,
+            accountSince,
+            who,
+          );
           if (ctx.signal.aborted) return stopped();
           if (!found) {
             const next = await failed(`no verification email arrived in ${Math.round(account.waitMs / 1000)} s`);
@@ -439,7 +479,7 @@ export async function applyToJob(ctx: WorkflowContext, job: JobAdvert, cv: CvFil
         }
       }
     }
-    return result('action-required', `Gave up after ${MAX_PAGES} pages without a confirmation`);
+    return result('action-required', `Gave up after ${maxPages} pages without a confirmation`);
   } catch (err) {
     if (ctx.signal.aborted) return stopped();
     await ctx.log.add('error', `Application error${who}`, errText(err));

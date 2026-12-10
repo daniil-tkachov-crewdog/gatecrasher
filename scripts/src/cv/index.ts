@@ -1,6 +1,6 @@
 // Public API of the CV module (candidate data, AI customisation, PDF, storage). Import only from here.
 export { loadCandidateProfile } from './functions/load-candidate-profile';
-export { tailorCv, buildCvPrompt, mergeGivenData, CV_FORMAT, type TailorCvResult } from './functions/tailor-cv';
+export { buildCvPrompt, mergeGivenData, CV_FORMAT } from './functions/tailor-cv';
 export { validateCv } from './functions/validate-cv';
 export { renderCvPdf, cvToHtml } from './functions/render-cv-pdf';
 export { SAMPLE_CV } from './styles/cv-html';
