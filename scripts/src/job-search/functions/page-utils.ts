@@ -36,7 +36,8 @@ export async function readCapped(res: Response, max = MAX_PAGE_BYTES): Promise<s
 }
 
 /** GET with a time limit (body capped at MAX_PAGE_BYTES); throws on HTTP errors. */
-export async function getPage(url: string, signal: AbortSignal, timeoutMs: number): Promise<{ html: string; type: string }> {
+/** Downloads a page (redirects followed). `url` is the final address after redirects. */
+export async function getPage(url: string, signal: AbortSignal, timeoutMs: number): Promise<{ html: string; type: string; url: string }> {
   const res = await fetch(url, {
     headers: { 'User-Agent': USER_AGENT, Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8' },
     redirect: 'follow',
@@ -46,7 +47,7 @@ export async function getPage(url: string, signal: AbortSignal, timeoutMs: numbe
     void res.body?.cancel();
     throw new Error(`HTTP ${res.status}`);
   }
-  return { html: await readCapped(res), type: res.headers.get('content-type') ?? '' };
+  return { html: await readCapped(res), type: res.headers.get('content-type') ?? '', url: res.url || url };
 }
 
 export function decodeEntities(s: string): string {

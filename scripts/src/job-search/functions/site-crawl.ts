@@ -1,11 +1,14 @@
 // Web search branch, after the AI gave the companies (name + domain): scans each company's website, one company after
 // another, one page after another, to find its job pages. No AI, no limits.
 // For each domain:
-// 1. Start: the home page only. No made-up URLs (no guessed /careers, /jobs, careers.<domain>, sitemaps).
+// 1. Start: the home page only (plain http if https fails). No made-up URLs (no guessed /careers, /jobs, careers.<domain>,
+//    sitemaps). If the home page redirects to another domain, that domain counts as the company's site too.
 // 2. Scan, level by level: reads the home page, then every link it has, then every link those pages have, and so on
 //    (plain GET; the browser tab for pages built by JavaScript, which also clicks "Next" / "Load more"), on the domain
-//    and any of its subdomains that a page links to, until no new link is left. Duplicates (same URL after clean-up), files and links containing a removal word (Admin →
-//    Workflow → Web search settings: terms, privacy, cookie…) are dropped.
+//    and any of its subdomains that a page links to, until no new link is left. Links from the company's pages to its
+//    area on a job platform (Greenhouse, Lever, Workday, Workable…) are followed too, inside that company's area only.
+//    Duplicates (same URL after clean-up), files and links containing a removal word (Admin → Workflow → Web search
+//    settings: terms, privacy, cookie…) are dropped.
 // 3. Keyword filter: keeps a page only if it contains the job title and at least one more entry data keyword
 //    (location, seniority, job type, business sector) — or only the job title when no other field is used.
 // A company with no matching page is skipped.
@@ -31,6 +34,24 @@ const MAX_FAILED_LINES = 200;
 const TRACKING_PARAM = /^(utm_|gclid$|fbclid$|msclkid$|mc_|_hs|_ga$|ref$|referrer$|source$|trk$)/i;
 
 const escapeRe = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/** Job platforms shared by many companies: a company's jobs are under host + first path segment (boards.greenhouse.io/acme). */
+const SHARED_JOB_HOSTS = new Set([
+  'boards.greenhouse.io', 'job-boards.greenhouse.io', 'job-boards.eu.greenhouse.io', 'jobs.lever.co', 'jobs.eu.lever.co',
+  'apply.workable.com', 'jobs.ashbyhq.com', 'jobs.smartrecruiters.com', 'careers.smartrecruiters.com', 'jobs.jobvite.com',
+]);
+/** Job platforms that give each company its own subdomain (acme.recruitee.com, acme.wd3.myworkdayjobs.com). */
+const COMPANY_JOB_HOST_RE = /\.(myworkdayjobs\.com|myworkdaysite\.com|recruitee\.com|bamboohr\.com|teamtailor\.com|jobs\.personio\.(de|com)|breezy\.hr|icims\.com|workable\.com|pinpointhq\.com|applytojob\.com|zohorecruit\.(com|eu)|freshteam\.com|jobs\.ashbyhq\.com|rippling-ats\.com|hire\.trakstar\.com|jobs\.gem\.com)$/i;
+
+/** The part of a job platform that belongs to one company ("host/segment" or "host"), or null if not a job platform. */
+export function jobPlatformScope(u: URL): string | null {
+  const host = u.hostname.toLowerCase();
+  if (SHARED_JOB_HOSTS.has(host)) {
+    const seg = u.pathname.split('/').filter(Boolean)[0];
+    return seg ? `${host}/${seg.toLowerCase()}` : null;
+  }
+  return COMPANY_JOB_HOST_RE.test(host) ? host : null;
+}
 
 function onDomain(host: string, domain: string): boolean {
   const h = host.toLowerCase().replace(/^www\./, '');
@@ -116,6 +137,16 @@ export function matchPage(text: string, groups: KeywordGroup[]): string[] | null
 /** Scans one company's website until no new link is left. */
 async function crawlCompany(ctx: WorkflowContext, company: SourceCompany, groups: KeywordGroup[], removed: (u: URL) => boolean) {
   const domain = company.domain.toLowerCase().replace(/^www\./, '');
+  // The company's own domains: its domain, plus the one its home page redirects to (company.co.uk → company.com).
+  const domains = new Set([domain]);
+  const onSite = (host: string): boolean => [...domains].some((d) => onDomain(host, d));
+  // Job platform areas the company's own pages link to (its Greenhouse / Lever / Workday… jobs); followed like the site.
+  const platformScopes = new Set<string>();
+  const inScope = (u: URL): boolean => {
+    if (onSite(u.hostname)) return true;
+    const scope = jobPlatformScope(u);
+    return !!scope && platformScopes.has(scope);
+  };
   const known = new Set<string>();
   // Plain strings, not URL objects: a big site can queue tens of thousands of links.
   const queue: string[] = [];
@@ -130,10 +161,15 @@ async function crawlCompany(ctx: WorkflowContext, company: SourceCompany, groups
   let read = 0;
   let browserPages = 0;
 
-  const add = (raw: string, base: string): void => {
+  /** fromSite: the link is on one of the company's own pages (only those can open a job platform area). */
+  const add = (raw: string, base: string, fromSite = true): void => {
     const u = normaliseUrl(raw, base);
     if (!u) return;
-    if (!onDomain(u.hostname, domain)) return void dropped.offsite++;
+    if (!inScope(u)) {
+      const scope = fromSite ? jobPlatformScope(u) : null;
+      if (!scope) return void dropped.offsite++;
+      platformScopes.add(scope);
+    }
     if (FILE_RE.test(u.pathname)) return void dropped.file++;
     if (removed(u)) return void dropped.removalWord++;
     const key = dedupeKey(u);
@@ -145,6 +181,7 @@ async function crawlCompany(ctx: WorkflowContext, company: SourceCompany, groups
   // 1. Start: the home page only.
   const home = `https://${domain}`;
   add(home, home);
+  let triedHttp = false;
   await ctx.log.add('search', `Website scan started: ${company.name}`, home);
 
   // 2 + 3. Breadth-first: pages in the order their links were found; collect links; keep a page if it passes the filter.
@@ -164,6 +201,7 @@ async function crawlCompany(ctx: WorkflowContext, company: SourceCompany, groups
     let finalUrl = url;
     try {
       const res = await getPage(url, ctx.signal, NETWORK_SAFETY_MS);
+      finalUrl = res.url;
       // Not an HTML page (JSON, script…): nothing to read here, the browser tab loads it live below.
       if (!res.type || /html|xml/i.test(res.type)) {
         html = res.html;
@@ -189,16 +227,29 @@ async function crawlCompany(ctx: WorkflowContext, company: SourceCompany, groups
         fail(`${url} (browser) — ${errText(err)}`);
       }
     }
-    if (!html && !text) continue;
+    if (!html && !text) {
+      // Home page not reachable over https: try plain http once.
+      if (!read && !triedHttp && head >= queue.length) {
+        triedHttp = true;
+        queue.push(`http://${domain}`);
+      }
+      continue;
+    }
+    // The home page moved to another domain (company.co.uk → company.com): that domain is the company's site too.
+    if (!read) {
+      const host = new URL(finalUrl).hostname.toLowerCase().replace(/^www\./, '');
+      if (!onSite(host) && !jobPlatformScope(new URL(finalUrl))) domains.add(host);
+    }
     read++;
-    for (const l of links) add(l, finalUrl);
+    const fromSite = onSite(new URL(finalUrl).hostname);
+    for (const l of links) add(l, finalUrl, fromSite);
 
     const jp = html ? jobPostingOf(html) : null;
     const title = jp?.title || pageTitleOf(html);
     const hit = matchPage(`${title}\n${jp ? `${jp.title} ${jp.location}` : ''}\n${decodeURIComponent(pageUrl.pathname).replace(/[-_/]+/g, ' ')}\n${text}`, groups);
     if (hit) matches.push({ url, title, hit });
   }
-  return { matches, read, known: known.size, browserPages, dropped, failed, failedCount };
+  return { matches, read, known: known.size, browserPages, dropped, failed, failedCount, domains: [...domains], platforms: [...platformScopes] };
 }
 
 /** Scans every company, one after another. Returns the results so far if the run is stopped. */
@@ -225,7 +276,9 @@ export async function crawlCompanySites(ctx: WorkflowContext, companies: SourceC
       const r = await crawlCompany(ctx, company, groups, removed);
       if (ctx.signal.aborted) break;
       const d = r.dropped;
-      const summary = `${r.read} pages read (${r.browserPages} in the browser), ${r.known} unique links found\nRemoved: ${d.duplicate} duplicates, ${d.removalWord} with a removal word, ${d.file} files, ${d.offsite} other websites`;
+      const summary = `${r.read} pages read (${r.browserPages} in the browser), ${r.known} unique links found\nRemoved: ${d.duplicate} duplicates, ${d.removalWord} with a removal word, ${d.file} files, ${d.offsite} other websites` +
+        (r.domains.length > 1 ? `\nCompany domains: ${r.domains.join(', ')}` : '') +
+        (r.platforms.length ? `\nJob platforms followed: ${r.platforms.join(', ')}` : '');
       await task.end('done', { details: `${company.domain}\n${summary}` });
       if (r.failedCount) await ctx.log.add('error', `${r.failedCount} pages could not be read — ${company.name}`, r.failed.join('\n') + (r.failedCount > r.failed.length ? `\n… and ${r.failedCount - r.failed.length} more` : ''));
       if (!r.matches.length) {
