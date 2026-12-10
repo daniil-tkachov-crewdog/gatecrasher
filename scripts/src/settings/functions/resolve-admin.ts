@@ -75,11 +75,15 @@ const CLEANERS: { [K in AdminStep]: (v: unknown, d: AdminSettings[K]) => AdminSe
       navigate: (() => {
         const n = obj(s.navigate);
         // Missing (settings saved before this step existed) or not a tick: the default (web search off).
-        return { ...aiPrompt(n, d.navigate), webSearch: typeof n.webSearch === 'boolean' || n.webSearch === null ? (n.webSearch as boolean | null) : d.navigate.webSearch };
+        const a = aiPrompt(n, d.navigate);
+        return {
+          ...a,
+          model: typeof n.model === 'string' ? a.model : d.navigate.model,
+          webSearch: typeof n.webSearch === 'boolean' || n.webSearch === null ? (n.webSearch as boolean | null) : d.navigate.webSearch,
+        };
       })(),
       maxSteps: int(s.maxSteps, d.maxSteps, 1, 60),
-      maxLinks: int(s.maxLinks, d.maxLinks, 20, 1000),
-      listPages: int(s.listPages, d.listPages, 1, 25),
+      maxPageChars: int(s.maxPageChars, d.maxPageChars, 5_000, 400_000),
       useSearchField: bool(s.useSearchField, d.useSearchField),
       searchFieldWords: words(s.searchFieldWords, d.searchFieldWords),
       locationFieldWords: words(s.locationFieldWords, d.locationFieldWords),

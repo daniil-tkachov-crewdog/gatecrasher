@@ -1,6 +1,6 @@
 // The run's headless browser tab (Playwright): open a page, wait until its link list stops changing, collect links,
 // follow "Next" / "Load more", read the text. Ported from Job Spammer steps/webSearch.ts (Electron webview → Playwright).
-import type { Page } from 'playwright-core';
+import type { Frame, Page } from 'playwright-core';
 
 export interface PageLink {
   url: string;
@@ -212,12 +212,118 @@ export async function useJobSearchField(
   return typed;
 }
 
-/** Title and the start of the text of the page open in the tab. */
-export async function pageSummary(page: Page, chars: number): Promise<{ title: string; text: string }> {
-  const r = await run<{ title: string; text: string }>(page, `({ title: document.title || '', text: (document.body ? document.body.innerText : '').replace(/\\s+/g, ' ').trim().slice(0, ${chars}) })`).catch(() => ({ title: '', text: '' }));
-  return r;
+// Runs in a page or frame: the visible page as clean text for the AI. Headings as "# …", list items as "- …", images as
+// "(image: alt)", form fields as "[field: label]". Links and buttons become ⟦N⟧ markers (numbered from `start`) and are
+// tagged data-gc-id="N" so the script can click them. Scripts, styles, SVG, hidden elements and markup are left out.
+const CLEAN_PAGE_JS = (start: number, maxChars: number): string => `((start, maxChars) => {
+  for (const el of document.querySelectorAll('[data-gc-id]')) el.removeAttribute('data-gc-id')
+  const SKIP = new Set(['SCRIPT', 'STYLE', 'NOSCRIPT', 'SVG', 'TEMPLATE', 'CANVAS', 'VIDEO', 'AUDIO', 'IFRAME', 'FRAME', 'OBJECT', 'EMBED', 'HEAD', 'META', 'LINK', 'MAP', 'DIALOG'])
+  const BLOCK = /^(P|DIV|SECTION|ARTICLE|MAIN|HEADER|FOOTER|NAV|ASIDE|UL|OL|LI|TABLE|TR|FORM|FIELDSET|DL|DT|DD|BR|HR|BLOCKQUOTE|PRE|FIGURE|FIGCAPTION|LABEL|H1|H2|H3|H4|H5|H6)$/
+  const CLICKABLE = 'a[href], button, [role=button], [role=link], [role=tab], [role=menuitem], [role=option], input[type=submit], input[type=button], summary'
+  const clean = (s) => String(s || '').replace(/\\s+/g, ' ').trim()
+  const visible = (el) => (el.checkVisibility ? el.checkVisibility({ checkVisibilityCSS: true }) : true)
+  let n = start
+  const lines = []
+  const elements = []
+  let size = 0
+  let truncated = false
+  let line = ''
+  const push = (s) => {
+    if (truncated) return
+    if (size + s.length > maxChars) { truncated = true; return }
+    lines.push(s)
+    size += s.length + 1
+  }
+  const flush = () => { const t = clean(line); if (t) push(t); line = '' }
+  const walk = (node) => {
+    if (truncated) return
+    if (node.nodeType === 3) { line += ' ' + node.nodeValue; return }
+    if (node.nodeType !== 1) return
+    const el = node
+    const tag = el.tagName.toUpperCase()
+    if (SKIP.has(tag) || !visible(el)) return
+    if (el.matches(CLICKABLE)) {
+      const imgs = [...el.querySelectorAll('img[alt]')].map((i) => i.alt).join(' ')
+      const text = clean(el.innerText || el.value || el.getAttribute('aria-label') || el.title || imgs).slice(0, 200)
+      const id = n++
+      el.setAttribute('data-gc-id', String(id))
+      let href = ''
+      if (tag === 'A') { try { href = new URL(el.getAttribute('href'), location.href).href } catch {} }
+      elements.push({ id, text, href })
+      line += ' \u27E6' + id + '\u27E7'
+      return
+    }
+    if (tag === 'IMG') { const a = clean(el.alt); if (a) line += ' (image: ' + a + ')'; return }
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') {
+      if (el.type === 'hidden') return
+      const label = clean(el.placeholder || el.getAttribute('aria-label') || (el.labels && el.labels[0] && el.labels[0].innerText) || el.name)
+      line += ' [field: ' + (label || el.type || 'text') + ']'
+      return
+    }
+    const block = BLOCK.test(tag)
+    if (block) flush()
+    if (/^H[1-6]$/.test(tag)) line += '#'.repeat(Number(tag[1])) + ' '
+    else if (tag === 'LI') line += '- '
+    for (const c of el.childNodes) walk(c)
+    if (el.shadowRoot) for (const c of el.shadowRoot.childNodes) walk(c)
+    if (block) flush()
+  }
+  if (document.body) walk(document.body)
+  flush()
+  return { title: document.title || '', text: lines.join('\\n'), elements, truncated, next: n }
+})(${start}, ${maxChars})`;
+
+/** A link or button of the cleaned page: ⟦id⟧ in the text. `href` is '' for buttons (clicked in the page). */
+export interface PageElement {
+  id: number;
+  text: string;
+  href: string;
 }
 
+export interface CleanPage {
+  title: string;
+  /** The page as clean text, links and buttons as ⟦id⟧. Embedded job frames (iframes) follow the main page. */
+  text: string;
+  elements: PageElement[];
+  /** The page was longer than maxChars and was cut. */
+  truncated: boolean;
+  /** Which frame each element is in (to click it). */
+  frameOf: Map<number, Frame>;
+}
+
+/**
+ * The page open in the tab as clean text for the AI, with its links and buttons numbered. Frames (iframes) for which
+ * `includeFrame(url)` is true are added after the main page (embedded job boards). At most `maxChars` characters.
+ */
+export async function readCleanPage(page: Page, maxChars: number, includeFrame: (url: string) => boolean): Promise<CleanPage> {
+  type Raw = { title: string; text: string; elements: PageElement[]; truncated: boolean; next: number };
+  const main = await page.mainFrame().evaluate(CLEAN_PAGE_JS(1, maxChars)) as Raw;
+  const frameOf = new Map<number, Frame>(main.elements.map((e) => [e.id, page.mainFrame()]));
+  let { text, truncated, next } = main;
+  const elements = [...main.elements];
+  for (const frame of page.frames()) {
+    if (frame === page.mainFrame() || truncated || !/^https?:/.test(frame.url()) || !includeFrame(frame.url())) continue;
+    const left = maxChars - text.length;
+    if (left < 500) {
+      truncated = true;
+      break;
+    }
+    const r = (await frame.evaluate(CLEAN_PAGE_JS(next, left)).catch(() => null)) as Raw | null;
+    if (!r?.text) continue;
+    text += `\n\n[Embedded page: ${frame.url()}]\n${r.text}`;
+    for (const e of r.elements) frameOf.set(e.id, frame);
+    elements.push(...r.elements);
+    truncated ||= r.truncated;
+    next = r.next;
+  }
+  return { title: main.title, text, elements, truncated, frameOf };
+}
+
+/** Clicks a numbered button of the cleaned page and waits for the page to settle. */
+export async function clickElement(frame: Frame, id: number, signal: AbortSignal, page: Page): Promise<void> {
+  await frame.locator(`[data-gc-id="${id}"]`).first().click({ timeout: 15_000 });
+  await settle(page, signal);
+}
 
 /** Job advert text of a page (JobPosting data, main block or body). */
 export async function readJobDescription(page: Page, url: string, signal: AbortSignal): Promise<string> {

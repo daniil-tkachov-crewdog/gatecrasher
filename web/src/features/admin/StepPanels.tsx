@@ -89,17 +89,16 @@ export function WebSearchSettings() {
 
       <AiPromptFields
         title="Website search: AI prompt"
-        intro="Sent once for every page the browser opens on a company's website: the page's links (numbered, noise removed), its title and the start of its text. The AI answers which links are matching job adverts and which links to open next. Web search is best left off: the AI only reads the links."
+        intro="Sent once for every page the browser opens on a company's website: the whole page as clean text (no code or markup), every link and button numbered. The AI answers which links are matching job adverts and which links or buttons to click next. Web search is best left off: the AI only reads the page."
         value={value.navigate}
         onChange={(navigate) => set({ navigate })}
         placeholders={WEBSITE_NAVIGATE_PROMPT_PLACEHOLDERS}
         models={ai.models}
         defaultModel={ai.defaultModel}
       />
-      <Section title="Website search: limits" intro="Each page opened is one AI call.">
-        <NumberField label="Most pages opened per website" hint="The search also stops when the AI says it is done or no link is left." value={value.maxSteps} min={1} max={60} onChange={(maxSteps) => set({ maxSteps })} />
-        <NumberField label="Most links of one page sent to the AI" value={value.maxLinks} min={20} max={1000} onChange={(maxLinks) => set({ maxLinks })} />
-        <NumberField label={'"Next" / "Load more" pages read before the links go to the AI'} value={value.listPages} min={1} max={25} onChange={(listPages) => set({ listPages })} />
+      <Section title="Website search: limits" intro="Each page opened or button clicked is one AI call.">
+        <NumberField label="Most pages opened (or buttons clicked) per website" hint="The search also stops when the AI says it is done or nothing is left to click." value={value.maxSteps} min={1} max={60} onChange={(maxSteps) => set({ maxSteps })} />
+        <NumberField label="Most characters of one page sent to the AI" hint="About 4 characters per token. A longer page is cut at this size." value={value.maxPageChars} min={5000} max={400000} onChange={(maxPageChars) => set({ maxPageChars })} />
       </Section>
       <Section title="Website search: job search field" intro="When a page has the website's own job search field, the script types the job title (and the location, if the form has a location field) and presses Enter. Once per website.">
         <ul className="admin-ticks">
@@ -111,7 +110,7 @@ export function WebSearchSettings() {
         <span>Location field words</span>
         <WordsArea value={value.locationFieldWords} onChange={(locationFieldWords) => set({ locationFieldWords })} rows={6} />
       </Section>
-      <Section title="Website search: link removal words" intro="Noise: a link is not sent to the AI when its address contains any of these words. One per line.">
+      <Section title="Website search: link removal words" intro="Noise: a link whose address contains any of these words is shown to the AI as plain text, not clickable. One per line.">
         <WordsArea value={value.removalWords} onChange={(removalWords) => set({ removalWords })} rows={12} />
       </Section>
 

@@ -5,17 +5,19 @@
 //    the company's site too.
 // 2. Job search field: if the page has one (Settings: words that mark a job search field / a location field), the
 //    script types the job title (and the location) and presses Enter; the results page is read next. Once per website.
-// 3. The page's links are collected ("Next" / "Load more" followed up to Settings: pages), noise removed (other
-//    websites, files, removal words, pages already opened) and sent to the AI, numbered, with the page title and the
-//    start of its text. Links to the company's own area on a job platform (Greenhouse, Lever, Workday…) are kept.
-// 4. The AI answers which links are matching job adverts and which links to open next, best first. The browser opens
-//    the best one; links it ranked but did not open are kept as fallbacks (when a page fails or leads nowhere).
-// 5. Until the AI says it is done, no link is left, or Settings: most pages per website is reached.
+// 3. The whole page (after JavaScript ran) is turned into clean text: headings, text, images' descriptions, form fields,
+//    and every link and button numbered — no code or markup. Job pages embedded in frames are added. Links to other
+//    websites, files and removal words are shown as plain text (not clickable); links to the company's own area on a
+//    job platform (Greenhouse, Lever, Workday…) stay clickable. Cut at Settings: most characters per page.
+// 4. The AI answers which links are matching job adverts and which links / buttons to click next, best first. A link
+//    is opened by its address; a button ("Load more", a filter, a tab) is clicked in the page. Links it ranked but did
+//    not open are kept as fallbacks (when a page fails or leads nowhere).
+// 5. Until the AI says it is done, nothing is left to click, or Settings: most pages per website is reached.
 import type { Page } from 'playwright-core';
 import type { JobAdvert, SourceCompany, WorkflowContext } from '../../pipeline/types';
 import type { JsonFormat } from '../../shared/ai';
 import { fillTemplate } from '../../shared/template';
-import { linksOfOpenPage, navigate, pageSummary, settle, useJobSearchField, type PageLink } from './browser-page';
+import { clickElement, navigate, readCleanPage, settle, useJobSearchField, type CleanPage, type PageElement } from './browser-page';
 import type { EntryValues } from './entry-data';
 import { FILE_RE, JOB_URL_RE, aiLabel, decodeEntities, errText, extractJson, stepAi } from './page-utils';
 
@@ -28,7 +30,6 @@ export interface CompanySearchResult {
 /** Called for a company whose website could not be read. */
 export type ScanErrorHandler = (company: SourceCompany, reason: string) => void;
 
-const PAGE_TEXT_CHARS = 1500;
 const MAX_FAILED_LINES = 50;
 const TRACKING_PARAM = /^(utm_|gclid$|fbclid$|msclkid$|mc_|_hs|_ga$|ref$|referrer$|source$|trk$)/i;
 
@@ -155,6 +156,49 @@ interface Found {
   title: string;
 }
 
+/** What the browser does next: open an address, or click a button of the page open now. */
+type Action = { open: string; text: string } | { click: number; text: string };
+
+/** The cleaned page with ⟦id⟧ markers written out: "[id] text → address" when clickable, the bare text when not. */
+export function renderPage(page: Pick<CleanPage, 'text' | 'elements'>, clickable: (e: PageElement) => 'yes' | 'opened' | 'no', pageUrl: string): string {
+  const byId = new Map(page.elements.map((e) => [e.id, e]));
+  let base: URL | null = null;
+  try {
+    base = new URL(pageUrl);
+  } catch {
+    /* no base */
+  }
+  const short = (href: string): string => {
+    try {
+      const u = new URL(href);
+      return base && u.host === base.host ? `${u.pathname}${u.search}` : href;
+    } catch {
+      return href;
+    }
+  };
+  return page.text.replace(/\u27E6(\d+)\u27E7/g, (_m, n: string) => {
+    const e = byId.get(Number(n));
+    if (!e) return '';
+    const state = clickable(e);
+    if (state === 'no') return e.text;
+    return `[${e.id}] ${e.text || '(no text)'}${e.href ? ` → ${short(e.href)}` : ''}${state === 'opened' ? ' (already opened)' : ''}`;
+  });
+}
+
+const GENERIC_LINK_TEXT = /^(read more|more|view|view job|view role|view details|details|see more|learn more|apply|apply now|find out more|more info|open|\(no text\)|→|›|»)?$/i;
+
+/** Title for an advert link: its text, or the nearest heading above it when the text is generic ("Read more"). */
+export function advertTitle(pageText: string, e: { id: number; text: string }): string {
+  if (!GENERIC_LINK_TEXT.test(e.text.trim())) return e.text;
+  const at = pageText.indexOf(`\u27E6${e.id}\u27E7`);
+  const before = at >= 0 ? pageText.slice(0, at).split('\n') : [];
+  for (let i = before.length - 1; i >= 0; i--) {
+    const m = /^#+\s+(.+)$/.exec(before[i]!.trim());
+    if (m?.[1]) return m[1].replace(/\u27E6\d+\u27E7/g, '').trim() || e.text;
+  }
+  return e.text;
+}
+
 async function searchCompany(ctx: WorkflowContext, company: SourceCompany, values: EntryValues) {
   const web = ctx.settings.webSearch;
   const removed = removalMatcher(web.removalWords);
@@ -165,7 +209,7 @@ async function searchCompany(ctx: WorkflowContext, company: SourceCompany, value
   const opened = new Set<string>();
   const found = new Map<string, Found>();
   /** Links the AI ranked but that were not opened yet, best first. */
-  let backlog: PageLink[] = [];
+  let backlog: { open: string; text: string }[] = [];
   const failed: string[] = [];
   let failedCount = 0;
   const fail = (line: string): void => {
@@ -176,54 +220,82 @@ async function searchCompany(ctx: WorkflowContext, company: SourceCompany, value
   let read = 0;
   let aiCalls = 0;
   const visitedLines: string[] = [];
+  const key = (url: string): string => {
+    try {
+      return dedupeKey(new URL(url));
+    } catch {
+      return url;
+    }
+  };
 
-  /** Keeps a link only if it is the company's own (site or job platform area), not a file, noise or already opened. */
-  const keep = (raw: string, base: string, fromSite: boolean): URL | null => {
-    const u = normaliseUrl(raw, base);
-    if (!u || FILE_RE.test(u.pathname) || removed(u) || opened.has(dedupeKey(u))) return null;
+  /** A link the script may open: the company's own site or its job platform area, not a file or removal word. */
+  const allowed = (href: string, fromSite: boolean): URL | null => {
+    const u = normaliseUrl(href, href);
+    if (!u || FILE_RE.test(u.pathname) || removed(u)) return null;
     if (onSite(u.hostname)) return u;
     const scope = jobPlatformScope(u);
     if (!scope) return null;
-    if (platformScopes.has(scope)) return u;
-    if (!fromSite) return null;
-    platformScopes.add(scope);
-    return u;
+    if (platformScopes.has(scope) || fromSite) return u;
+    return null;
+  };
+  const nextFromBacklog = (): Action | undefined => {
+    while (backlog.length) {
+      const l = backlog.shift()!;
+      if (!opened.has(key(l.open))) return l;
+    }
+    return undefined;
   };
 
   const page: Page = await ctx.page();
-  let next: PageLink | undefined = { url: `https://${domain}`, text: 'Home page' };
+  let action: Action | undefined = { open: `https://${domain}`, text: 'Home page' };
+  let current: CleanPage | null = null;
   let triedHttp = false;
 
-  for (let step = 1; next && step <= web.maxSteps && !ctx.signal.aborted; step++) {
+  for (let step = 1; action && step <= web.maxSteps && !ctx.signal.aborted; step++) {
     if (!(await ctx.checkpoint())) break;
-    const current: PageLink = next;
-    next = undefined;
-    opened.add(dedupeKey(new URL(current.url)));
+    const todo: Action = action;
+    action = undefined;
 
-    // Open the page.
+    // Open the address, or click the button on the page open now.
     try {
-      const status = await open(page, current.url);
-      if (status >= 400) throw new Error(`HTTP ${status}`);
-      await settle(page, ctx.signal);
+      if ('open' in todo) {
+        opened.add(key(todo.open));
+        const status = await open(page, todo.open);
+        if (status >= 400) throw new Error(`HTTP ${status}`);
+        await settle(page, ctx.signal);
+      } else {
+        const frame = current?.frameOf.get(todo.click);
+        if (!frame) throw new Error('the button is no longer on the page');
+        await clickElement(frame, todo.click, ctx.signal, page);
+      }
     } catch (err) {
       if (ctx.signal.aborted) break;
-      fail(`${current.url} — ${errText(err).split('\n')[0]}`);
-      // A failed load leaves the browser's error page loading; clear the tab so the next page opens cleanly.
-      await page.goto('about:blank', { timeout: 10_000 }).catch(() => undefined);
-      if (!read && !triedHttp) {
-        triedHttp = true;
-        next = { url: `http://${domain}`, text: 'Home page (http)' };
-      } else next = backlog.shift();
+      fail(`${'open' in todo ? todo.open : `button "${todo.text}" on ${page.url()}`} — ${errText(err).split('\n')[0]}`);
+      if ('open' in todo) {
+        // A failed load leaves the browser's error page loading; clear the tab so the next page opens cleanly.
+        await page.goto('about:blank', { timeout: 10_000 }).catch(() => undefined);
+        if (!read && !triedHttp) {
+          triedHttp = true;
+          action = { open: `http://${domain}`, text: 'Home page (http)' };
+          continue;
+        }
+      }
+      action = nextFromBacklog();
       continue;
     }
-    let pageUrl = page.url() || current.url;
+    let pageUrl = page.url() || ('open' in todo ? todo.open : '');
     // The home page moved to another domain (company.co.uk → company.com): that domain is the company's site too.
     if (!read) {
       const host = new URL(pageUrl).hostname.toLowerCase().replace(/^www\./, '');
       if (!onSite(host) && !jobPlatformScope(new URL(pageUrl))) domains.add(host);
     }
     read++;
-    opened.add(dedupeKey(new URL(pageUrl)));
+    opened.add(key(pageUrl));
+    const fromSite = onSite(new URL(pageUrl).hostname);
+    if (!fromSite) {
+      const scope = jobPlatformScope(new URL(pageUrl));
+      if (scope) platformScopes.add(scope);
+    }
 
     // The website's own job search field.
     let searched = '';
@@ -239,7 +311,7 @@ async function searchCompany(ctx: WorkflowContext, company: SourceCompany, value
           searchUsed = true;
           searched = typed;
           pageUrl = page.url() || pageUrl;
-          opened.add(dedupeKey(new URL(pageUrl)));
+          opened.add(key(pageUrl));
           await ctx.log.add('search', `Job search field used: ${company.name}`, `${typed}\n${pageUrl}`);
         }
       } catch (err) {
@@ -248,55 +320,62 @@ async function searchCompany(ctx: WorkflowContext, company: SourceCompany, value
       }
     }
 
-    // Links, noise removed.
-    const fromSite = onSite(new URL(pageUrl).hostname);
-    const { links: raw } = await linksOfOpenPage(page, ctx.signal, { allHosts: true, maxPages: web.listPages });
-    const seen = new Set<string>();
-    const links: PageLink[] = [];
-    for (const l of raw) {
-      const u = keep(l.url, pageUrl, fromSite);
-      if (!u) continue;
-      const key = dedupeKey(u);
-      if (seen.has(key)) continue;
-      seen.add(key);
-      links.push({ url: u.href, text: l.text });
-      if (links.length >= web.maxLinks) break;
-    }
-    const summary = await pageSummary(page, PAGE_TEXT_CHARS);
-    visitedLines.push(`${pageUrl}${summary.title ? ` (${summary.title})` : ''}`);
+    // The whole page as clean text, links and buttons numbered.
+    current = await readCleanPage(page, web.maxPageChars, (url) => {
+      try {
+        const u = new URL(url);
+        return onSite(u.hostname) || !!jobPlatformScope(u);
+      } catch {
+        return false;
+      }
+    });
+    const clickable = (e: PageElement): 'yes' | 'opened' | 'no' => {
+      if (!e.href) return 'yes';
+      const u = allowed(e.href, fromSite);
+      if (!u) return /^(javascript:|#)/i.test(e.href) || key(e.href) === key(pageUrl) ? 'yes' : 'no';
+      return opened.has(dedupeKey(u)) ? 'opened' : 'yes';
+    };
+    const pageText = renderPage(current, clickable, pageUrl) + (current.truncated ? '\n[… the page is longer and was cut here]' : '');
+    visitedLines.push(`${pageUrl}${current.title ? ` (${current.title})` : ''}`);
 
     // Ask the AI.
     const prompt = fillTemplate(web.navigate.prompt, {
       ...values,
       COMPANY: company.name,
-      PAGE_URL: pageUrl + (searched ? ` (results of the site's job search: ${searched})` : ''),
-      PAGE_TITLE: summary.title || '—',
-      PAGE_TEXT: summary.text || '—',
       VISITED: visitedLines.join('\n'),
-      LINKS: links.map((l, i) => `${i + 1}. ${l.text || '(no text)'} — ${l.url}`).join('\n') || '(no links)',
+      PAGE_URL: pageUrl + (searched ? ` (results of the site's job search: ${searched})` : ''),
+      PAGE_TITLE: current.title || '—',
+      PAGE: pageText || '(empty page)',
     });
     let choice: AiChoice;
     try {
       aiCalls++;
       const res = await ctx.ai(prompt, { format: CHOICE_FORMAT, ...stepAi(web.navigate) });
       choice = parseChoice(res.output);
-      const pick = (n: number[]): PageLink[] => n.map((i) => links[i - 1]).filter((l): l is PageLink => !!l);
-      const adverts = pick(choice.adverts);
-      const chosen = pick(choice.next).filter((l) => !opened.has(dedupeKey(new URL(l.url))));
-      if (choice.pageIsAdvert) found.set(dedupeKey(new URL(pageUrl)), { url: pageUrl, title: summary.title });
-      for (const a of adverts) found.set(dedupeKey(new URL(a.url)), { url: a.url, title: a.text });
-      // Best new choices first, then older fallbacks (no repeats).
-      const chosenKeys = new Set(chosen.map((l) => dedupeKey(new URL(l.url))));
-      backlog = [...chosen, ...backlog.filter((l) => !chosenKeys.has(dedupeKey(new URL(l.url))))];
+      const byId = new Map(current.elements.map((e) => [e.id, e]));
+      const pick = (n: number[]): PageElement[] => n.map((i) => byId.get(i)).filter((e): e is PageElement => !!e && clickable(e) !== 'no');
+      const adverts = pick(choice.adverts).filter((e) => e.href && clickable(e) !== 'no');
+      const chosen = pick(choice.next).filter((e) => clickable(e) === 'yes');
+      if (choice.pageIsAdvert) found.set(key(pageUrl), { url: pageUrl, title: current.title });
+      for (const a of adverts) {
+        const u = normaliseUrl(a.href, pageUrl);
+        if (u) found.set(dedupeKey(u), { url: u.href, title: advertTitle(current.text, a) });
+      }
+      // Links go to the backlog (best new first); a button can only be clicked now, on this page.
+      const links = chosen.filter((e) => e.href && !/^(javascript:|#)/i.test(e.href)).map((e) => ({ open: e.href, text: e.text }));
+      const linkKeys = new Set(links.map((l) => key(l.open)));
+      backlog = [...links, ...backlog.filter((l) => !linkKeys.has(key(l.open)))];
+      const best = chosen[0];
+      if (best && !(best.href && !/^(javascript:|#)/i.test(best.href))) action = { click: best.id, text: best.text };
       await ctx.log.add(
         'ai',
-        `Website step ${step}: ${company.name} — ${adverts.length + (choice.pageIsAdvert ? 1 : 0)} adverts, ${chosen.length} links to open${choice.done ? ', done' : ''}`,
+        `Website step ${step}: ${company.name} — ${adverts.length + (choice.pageIsAdvert ? 1 : 0)} adverts, ${chosen.length} to click${choice.done ? ', done' : ''}`,
         [
-          `Page: ${pageUrl}`,
-          `${links.length} links sent to the AI (${aiLabel(res)})`,
+          `Page: ${pageUrl}${current.title ? ` (${current.title})` : ''}`,
+          `${pageText.length} characters, ${current.elements.length} links and buttons sent to the AI${current.truncated ? ' (page cut)' : ''} (${aiLabel(res)})`,
           choice.note && `AI: ${choice.note}`,
-          ...adverts.map((a) => `Advert: ${a.text} — ${a.url}`),
-          ...chosen.map((l, i) => `${i ? 'Then' : 'Next'}: ${l.text} — ${l.url}`),
+          ...adverts.map((a) => `Advert: ${a.text} — ${a.href}`),
+          ...chosen.map((e, i) => `${i ? 'Then' : 'Next'}: ${e.text || '(no text)'}${e.href ? ` — ${e.href}` : ' (button)'}`),
         ]
           .filter(Boolean)
           .join('\n'),
@@ -304,17 +383,11 @@ async function searchCompany(ctx: WorkflowContext, company: SourceCompany, value
     } catch (err) {
       if (ctx.signal.aborted) break;
       await ctx.log.add('error', `AI could not choose a link: ${company.name}`, `${pageUrl}\n${errText(err)}`);
-      next = backlog.shift();
+      action = nextFromBacklog();
       continue;
     }
     if (choice.done) break;
-    while (backlog.length) {
-      const l = backlog.shift()!;
-      if (!opened.has(dedupeKey(new URL(l.url)))) {
-        next = l;
-        break;
-      }
-    }
+    action ??= nextFromBacklog();
   }
   return { jobs: [...found.values()], read, aiCalls, failed, failedCount, domains: [...domains], platforms: [...platformScopes], searchUsed };
 }
@@ -326,7 +399,7 @@ export async function searchCompanySites(ctx: WorkflowContext, companies: Source
     'system',
     'Website search (AI picks the links)',
     [
-      `Most pages per website: ${web.maxSteps}; most links per page sent to the AI: ${web.maxLinks}; "Next" / "Load more" pages read: ${web.listPages}`,
+      `Most pages per website: ${web.maxSteps}; most characters per page sent to the AI: ${web.maxPageChars}`,
       `Job search field: ${web.useSearchField ? 'used when found' : 'not used'}`,
       `Links removed when they contain: ${web.removalWords.join(', ') || 'nothing'}`,
     ].join('\n'),

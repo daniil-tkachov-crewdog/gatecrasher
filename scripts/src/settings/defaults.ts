@@ -72,10 +72,9 @@ export const ADMIN_DEFAULTS: { [K in AdminStep]: () => AdminSettings[K] } = {
     model: '',
     webSearch: true,
     // Web search off: the AI only reads the links it is given.
-    navigate: { prompt: WEBSITE_NAVIGATE_PROMPT_TEMPLATE, model: '', webSearch: false },
-    maxSteps: 15,
-    maxLinks: 300,
-    listPages: 5,
+    navigate: { prompt: WEBSITE_NAVIGATE_PROMPT_TEMPLATE, model: 'gpt-5-nano', webSearch: false },
+    maxSteps: 20,
+    maxPageChars: 60_000,
     useSearchField: true,
     searchFieldWords: [...DEFAULT_SEARCH_FIELD_WORDS],
     locationFieldWords: [...DEFAULT_LOCATION_FIELD_WORDS],

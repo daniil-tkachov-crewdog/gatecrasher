@@ -26,25 +26,25 @@ export const WEBSITE_NAVIGATE_PROMPT_TEMPLATE = `You are browsing the website of
 - Job type: {JOB_TYPE}
 - Business sector: {SECTOR}
 
-Current page: {PAGE_URL}
-Page title: {PAGE_TITLE}
-Start of the page text:
-{PAGE_TEXT}
-
-Pages already opened:
+Pages already opened on this website:
 {VISITED}
 
-Links on this page (number. link text — address):
-{LINKS}
+The page open now: {PAGE_URL}
+Its title: {PAGE_TITLE}
+The page as text. Headings start with #. Every link and button is [number] text → address (buttons have no address).
+"(already opened)" marks pages opened before. Text without a number cannot be clicked.
+---
+{PAGE}
+---
 
-Goal: reach the company's individual job advert pages that match the job, the fastest way. Usually: home page → careers / jobs / "Join us" / "Work with us" → open roles / vacancies list (or the company's page on a job platform such as Greenhouse, Lever, Workday) → the job advert.
+Goal: reach the company's own job advert pages that match the job, the fastest way. Usually: home page → careers / jobs / "Join us" / "Work with us" → open roles / vacancies (or the company's page on a job platform such as Greenhouse, Lever, Workday) → the job advert. A link's address may tell nothing (an ID number): judge it by its text and by the headings and text around it. Buttons such as "Load more", "Show all jobs", "Next", filters and tabs can be clicked too.
 Answer:
-- "pageIsAdvert": true only if the current page itself is one job advert matching the job title (similar titles count).
-- "adverts": numbers of links that are individual job adverts matching the job title (similar titles count). Not lists, not categories.
-- "next": numbers of up to 5 links to open next, best first, most likely to lead to matching job adverts (a careers page, the open roles list, a jobs search results page, the next results page, a team or location filter that fits). Never links already opened.
-- "done": true when there is nothing better left to open (every matching advert found, or the company has no matching jobs).
-- "note": one short sentence on what this page is and why you chose these links.
-Use only the link numbers listed above.`
+- "pageIsAdvert": true only if this page itself is one job advert matching the job title (similar titles count).
+- "adverts": numbers of links that open individual job adverts matching the job title (similar titles count). Not lists or categories.
+- "next": numbers of up to 5 links or buttons to click next, best first, most likely to lead to matching job adverts. Not pages already opened.
+- "done": true when there is nothing better left to click (every matching advert found, or the company has no matching jobs).
+- "note": one short sentence: what this page is and why you chose these.
+Use only numbers shown on this page.`
 
 /** Placeholders of the website search prompt. */
 export const WEBSITE_NAVIGATE_PROMPT_PLACEHOLDERS: { key: string; from: string }[] = [
@@ -54,11 +54,10 @@ export const WEBSITE_NAVIGATE_PROMPT_PLACEHOLDERS: { key: string; from: string }
   { key: '{JOB_TYPE}', from: 'Dashboard Job type' },
   { key: '{SECTOR}', from: 'Dashboard Business sector' },
   { key: '{COMPANY}', from: 'Company (or agency) name' },
+  { key: '{VISITED}', from: 'Pages already opened on this website' },
   { key: '{PAGE_URL}', from: 'Address of the page open in the browser' },
   { key: '{PAGE_TITLE}', from: 'Title of that page' },
-  { key: '{PAGE_TEXT}', from: 'Start of that page\'s text' },
-  { key: '{VISITED}', from: 'Pages already opened on this website' },
-  { key: '{LINKS}', from: 'The page\'s links, numbered, noise removed (Settings: most links, removal words)' },
+  { key: '{PAGE}', from: 'The whole page as clean text (no code or markup), links and buttons numbered; up to the Settings size' },
 ]
 
 /** Words that mark a job search field (its placeholder, label, name, id or aria-label). */

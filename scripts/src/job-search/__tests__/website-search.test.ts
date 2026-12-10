@@ -18,7 +18,7 @@ describe('jobPlatformScope', () => {
   });
 });
 
-import { normaliseUrl, parseChoice, removalMatcher } from '../functions/website-search';
+import { advertTitle, normaliseUrl, parseChoice, removalMatcher, renderPage } from '../functions/website-search';
 import { resolveAdmin } from '../../settings/functions/resolve-admin';
 
 describe('website search helpers', () => {
@@ -34,9 +34,33 @@ describe('website search helpers', () => {
   it('old saved settings get the website search defaults, web search off', () => {
     const v = resolveAdmin('webSearch', { companiesPrompt: 'x', removalWords: ['privacy'] });
     expect(v.navigate.webSearch).toBe(false);
-    expect(v.navigate.prompt).toContain('{LINKS}');
-    expect(v.maxSteps).toBe(15);
+    expect(v.navigate.prompt).toContain('{PAGE}');
+    expect(v.maxSteps).toBe(20);
+    expect(v.navigate.model).toBe('gpt-5-nano');
     expect(v.useSearchField).toBe(true);
     expect(v.removalWords).toEqual(['privacy']);
+  });
+});
+
+describe('renderPage', () => {
+  it('writes links and buttons out, keeps unclickable ones as text', () => {
+    const page = {
+      text: '# Careers\n- \u27E61\u27E7 London\n\u27E62\u27E7 \u27E63\u27E7',
+      elements: [
+        { id: 1, text: 'Read more', href: 'https://a.com/p/83721' },
+        { id: 2, text: 'Load more', href: '' },
+        { id: 3, text: 'Twitter', href: 'https://twitter.com/a' },
+      ],
+    };
+    const out = renderPage(page, (e) => (e.id === 3 ? 'no' : 'yes'), 'https://a.com/careers');
+    expect(out).toBe('# Careers\n- [1] Read more → /p/83721 London\n[2] Load more Twitter');
+  });
+});
+
+describe('advertTitle', () => {
+  it('uses the nearest heading for a generic link text', () => {
+    const text = '# Open roles\n### Accountant\n\u27E61\u27E7\n### Web designer\nLondon\n\u27E62\u27E7';
+    expect(advertTitle(text, { id: 2, text: 'Read more' })).toBe('Web designer');
+    expect(advertTitle(text, { id: 1, text: 'Senior Accountant' })).toBe('Senior Accountant');
   });
 });

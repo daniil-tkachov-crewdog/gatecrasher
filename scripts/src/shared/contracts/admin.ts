@@ -43,23 +43,21 @@ export interface WebSearchStepSettings {
   /** Lets the AI use web search for this call. */
   webSearch: boolean
   /**
-   * Website search: the AI is shown the links of each page the browser opens and picks the next one to click, from the
-   * company's home page to its job adverts. Placeholders: WEBSITE_NAVIGATE_PROMPT_PLACEHOLDERS.
+   * Website search: the AI reads each page the browser opens (clean text, links and buttons numbered) and picks what to
+   * click next, from the company's home page to its job adverts. Placeholders: WEBSITE_NAVIGATE_PROMPT_PLACEHOLDERS.
    */
   navigate: AiPromptSettings
-  /** Most pages the AI may open on one company's website. */
+  /** Most pages the AI may open (or buttons it may click) on one company's website. */
   maxSteps: number
-  /** Most links of one page sent to the AI (the rest are dropped). */
-  maxLinks: number
-  /** "Next" / "Load more" pages read on one page before its links go to the AI. */
-  listPages: number
+  /** Most characters of one page sent to the AI (about 4 characters per token); a longer page is cut. */
+  maxPageChars: number
   /** Use the website's own job search field (job title, and location if it has a location field). */
   useSearchField: boolean
   /** A text field is a job search field when its placeholder / label / name contains one of these words. */
   searchFieldWords: string[]
   /** A text field is a location field when its placeholder / label / name contains one of these words. */
   locationFieldWords: string[]
-  /** Noise: a link is not sent to the AI when its address contains any of these words. */
+  /** Noise: a link whose address contains any of these words is shown to the AI as plain text, not clickable. */
   removalWords: string[]
   /** Boards searched when "Where to look" is Job boards. */
   boards: JobBoard[]
