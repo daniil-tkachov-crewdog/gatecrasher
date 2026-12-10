@@ -26,6 +26,8 @@ export interface CrawlResult {
 const NETWORK_SAFETY_MS = 60_000;
 const JS_PAGE_TEXT_CHARS = 300;
 const JS_PAGE_LINKS = 5;
+/** Failed pages kept for the log (all are counted). */
+const MAX_FAILED_LINES = 200;
 const TRACKING_PARAM = /^(utm_|gclid$|fbclid$|msclkid$|mc_|_hs|_ga$|ref$|referrer$|source$|trk$)/i;
 
 const escapeRe = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -115,10 +117,16 @@ export function matchPage(text: string, groups: KeywordGroup[]): string[] | null
 async function crawlCompany(ctx: WorkflowContext, company: SourceCompany, groups: KeywordGroup[], removed: (u: URL) => boolean) {
   const domain = company.domain.toLowerCase().replace(/^www\./, '');
   const known = new Set<string>();
-  const queue: URL[] = [];
+  // Plain strings, not URL objects: a big site can queue tens of thousands of links.
+  const queue: string[] = [];
   const dropped = { removalWord: 0, file: 0, duplicate: 0, offsite: 0 };
   const matches: { url: string; title: string; hit: string[] }[] = [];
   const failed: string[] = [];
+  let failedCount = 0;
+  const fail = (line: string): void => {
+    failedCount++;
+    if (failed.length < MAX_FAILED_LINES) failed.push(line);
+  };
   let read = 0;
   let browserPages = 0;
 
@@ -131,7 +139,7 @@ async function crawlCompany(ctx: WorkflowContext, company: SourceCompany, groups
     const key = dedupeKey(u);
     if (known.has(key)) return void dropped.duplicate++;
     known.add(key);
-    queue.push(u);
+    queue.push(u.href);
   };
 
   // 1. Start: the home page only.
@@ -140,10 +148,16 @@ async function crawlCompany(ctx: WorkflowContext, company: SourceCompany, groups
   await ctx.log.add('search', `Website scan started: ${company.name}`, home);
 
   // 2 + 3. Breadth-first: pages in the order their links were found; collect links; keep a page if it passes the filter.
-  while (queue.length && !ctx.signal.aborted) {
+  let head = 0;
+  while (head < queue.length && !ctx.signal.aborted) {
     if (!(await ctx.checkpoint())) break;
-    const pageUrl = queue.shift()!;
-    const url = pageUrl.href;
+    const url = queue[head++]!;
+    // Drop read entries now and then (shift() on a long array is slow).
+    if (head >= 1000) {
+      queue.splice(0, head);
+      head = 0;
+    }
+    const pageUrl = new URL(url);
     let html = '';
     let text = '';
     let links: string[] = [];
@@ -158,7 +172,7 @@ async function crawlCompany(ctx: WorkflowContext, company: SourceCompany, groups
       }
     } catch (err) {
       if (ctx.signal.aborted) break;
-      failed.push(`${url} — ${errText(err)}`);
+      fail(`${url} — ${errText(err)}`);
     }
     // Plain download failed, was not HTML, or the page is built by JavaScript: load it live in the app's Browser tab
     // (the run's tab the user watches) and scrape it there.
@@ -172,7 +186,7 @@ async function crawlCompany(ctx: WorkflowContext, company: SourceCompany, groups
         finalUrl = page.url() || url;
       } catch (err) {
         if (ctx.signal.aborted) break;
-        failed.push(`${url} (browser) — ${errText(err)}`);
+        fail(`${url} (browser) — ${errText(err)}`);
       }
     }
     if (!html && !text) continue;
@@ -184,11 +198,14 @@ async function crawlCompany(ctx: WorkflowContext, company: SourceCompany, groups
     const hit = matchPage(`${title}\n${jp ? `${jp.title} ${jp.location}` : ''}\n${decodeURIComponent(pageUrl.pathname).replace(/[-_/]+/g, ' ')}\n${text}`, groups);
     if (hit) matches.push({ url, title, hit });
   }
-  return { matches, read, known: known.size, browserPages, dropped, failed };
+  return { matches, read, known: known.size, browserPages, dropped, failed, failedCount };
 }
 
 /** Scans every company, one after another. Returns the results so far if the run is stopped. */
-export async function crawlCompanySites(ctx: WorkflowContext, companies: SourceCompany[], lists: EntryLists, removalWords: string[] = DEFAULT_LINK_REMOVAL_WORDS): Promise<CrawlResult[]> {
+/** Called for a company whose website could not be read (scan crashed, or pages failed and no job page was found). */
+export type ScanErrorHandler = (company: SourceCompany, reason: string) => void;
+
+export async function crawlCompanySites(ctx: WorkflowContext, companies: SourceCompany[], lists: EntryLists, removalWords: string[] = DEFAULT_LINK_REMOVAL_WORDS, onScanError?: ScanErrorHandler): Promise<CrawlResult[]> {
   const groups = keywordGroups(lists);
   const removed = removalMatcher(removalWords);
   await ctx.log.add(
@@ -210,8 +227,10 @@ export async function crawlCompanySites(ctx: WorkflowContext, companies: SourceC
       const d = r.dropped;
       const summary = `${r.read} pages read (${r.browserPages} in the browser), ${r.known} unique links found\nRemoved: ${d.duplicate} duplicates, ${d.removalWord} with a removal word, ${d.file} files, ${d.offsite} other websites`;
       await task.end('done', { details: `${company.domain}\n${summary}` });
-      if (r.failed.length) await ctx.log.add('error', `${r.failed.length} pages could not be read — ${company.name}`, r.failed.join('\n'));
+      if (r.failedCount) await ctx.log.add('error', `${r.failedCount} pages could not be read — ${company.name}`, r.failed.join('\n') + (r.failedCount > r.failed.length ? `\n… and ${r.failedCount - r.failed.length} more` : ''));
       if (!r.matches.length) {
+        if (!r.read) onScanError?.(company, `Website could not be read: ${r.failed[0] ?? 'no page loaded'}`);
+        else if (r.failedCount) onScanError?.(company, `No matching job adverts in ${r.read} pages read; ${r.failedCount} pages could not be read`);
         await ctx.log.add('data', `No job pages found, company skipped: ${company.name}`, summary);
         continue;
       }
@@ -220,6 +239,7 @@ export async function crawlCompanySites(ctx: WorkflowContext, companies: SourceC
     } catch (err) {
       if (ctx.signal.aborted) break;
       await task.end('failed', { details: `${company.domain}\n${errText(err)}` });
+      onScanError?.(company, `Website scan failed: ${errText(err)}`);
     }
   }
   return results;

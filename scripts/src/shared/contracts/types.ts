@@ -84,7 +84,7 @@ export interface LogEntry {
 export type ReportOutcome = 'completed' | 'stopped' | 'failed'
 
 /** Result of one row in the Dashboard report. "no-jobs" = a company where no job advert was found. */
-export type ReportJobStatus = 'submitted' | 'unsuccessful' | 'action-required' | 'not-processed' | 'no-jobs'
+export type ReportJobStatus = 'submitted' | 'unsuccessful' | 'action-required' | 'not-processed' | 'no-jobs' | 'scan-failed'
 
 export interface ReportJob {
   company: string

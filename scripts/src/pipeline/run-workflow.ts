@@ -73,7 +73,7 @@ async function findOnWebsites(ctx: WorkflowContext, values: EntryValues, lists: 
 
   if (!(await ctx.checkpoint())) return null;
   const scan = await ctx.log.task('system', 'Step 2.1.1: Web search — scan the websites', `${companies.length} ${w.many} — every link on each website, keyword filter`);
-  const results = await crawlCompanySites(ctx, companies, lists, ctx.settings.webSearch.removalWords);
+  const results = await crawlCompanySites(ctx, companies, lists, ctx.settings.webSearch.removalWords, (c, reason) => report.companyError(c.name, reason));
   if (ctx.signal.aborted) return null;
   await scan.end();
   const total = results.reduce((n, r) => n + r.jobs.length, 0);

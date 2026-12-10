@@ -18,6 +18,8 @@ function originOf(url: string): string {
 export interface ReportBuilder {
   companies(list: SourceCompany[]): void;
   jobs(list: JobAdvert[]): void;
+  /** A company with no job adverts whose website scan failed: shown as an error with this reason. */
+  companyError(name: string, reason: string): void;
   result(url: string, status: ReportJobStatus, reason: string): void;
   issue(type: ReportIssue['type'], message: string, details?: string): void;
   build(outcome: ReportOutcome): WorkflowReport;
@@ -28,10 +30,12 @@ export function createReport(criteria: SearchCriteria, startedAt = Date.now()): 
   let adverts: JobAdvert[] = [];
   const results = new Map<string, { status: ReportJobStatus; reason: string }>();
   const issues: ReportIssue[] = [];
+  const companyErrors = new Map<string, string>();
 
   return {
     companies: (list) => void (companies = list),
     jobs: (list) => void (adverts = list),
+    companyError: (name, reason) => void companyErrors.set(name, reason),
     result: (url, status, reason) => void results.set(url, { status, reason }),
     issue(type, message, details) {
       if (issues.length < MAX_ISSUES) issues.push({ time: Date.now(), type, message, ...(details ? { details } : {}) });
@@ -47,14 +51,17 @@ export function createReport(criteria: SearchCriteria, startedAt = Date.now()): 
       const withJobs = new Set(adverts.map((j) => j.company));
       const noJobRows: ReportJob[] = companies
         .filter((c) => !withJobs.has(c.name))
-        .map((c) => ({
-          company: c.name,
-          homePage: homePageOf(c.domain),
-          url: '',
-          title: '',
-          status: 'no-jobs',
-          reason: adverts.length || outcome === 'completed' ? 'No matching job adverts found on the company website' : notReached,
-        }));
+        .map((c): ReportJob => {
+          const error = companyErrors.get(c.name);
+          return {
+            company: c.name,
+            homePage: homePageOf(c.domain),
+            url: '',
+            title: '',
+            status: error ? 'scan-failed' : 'no-jobs',
+            reason: error ?? (adverts.length || outcome === 'completed' ? 'No matching job adverts found on the company website' : notReached),
+          };
+        });
       const count = (s: ReportJobStatus): number => jobRows.filter((r) => r.status === s).length;
       return {
         id: `r${startedAt}`,

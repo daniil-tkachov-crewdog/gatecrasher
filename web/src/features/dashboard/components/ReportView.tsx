@@ -17,6 +17,7 @@ const STATUS: Record<ReportJobStatus, { label: string; tone: Tone; reasonTone: T
   'action-required': { label: 'Action required', tone: 'warning', reasonTone: 'warning' },
   'not-processed': { label: 'Not processed', tone: 'muted', reasonTone: 'muted' },
   'no-jobs': { label: 'No job adverts', tone: 'muted', reasonTone: 'muted' },
+  'scan-failed': { label: 'Error', tone: 'danger', reasonTone: 'danger' },
 };
 
 const time = (ts: number) => new Date(ts).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
