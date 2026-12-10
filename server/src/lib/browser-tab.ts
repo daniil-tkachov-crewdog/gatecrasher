@@ -7,7 +7,7 @@
 // - Cookies / logins are kept between runs; the page closes after IDLE_MS with no viewer and no run (its cookies are
 //   kept in memory and restored on reopen; a server restart clears them).
 import type { BrowserContext, CDPSession, Page } from 'playwright-core';
-import { getBrowser } from '@gatecrasher/scripts/shared';
+import { closeBrowser, getBrowser } from '@gatecrasher/scripts/shared';
 
 export const HOME_URL = 'https://www.google.com';
 export const VIEWPORT = { width: 1280, height: 900 } as const;
@@ -151,6 +151,15 @@ async function close(t: Tab): Promise<void> {
   t.screencasting = false;
   t.lastFrame = null;
   await context.close().catch(() => undefined);
+}
+
+/**
+ * Frees Chromium's memory: saves every tab's cookies, closes the whole browser and lets the next use start a fresh
+ * one (the tabs reopen with their cookies on the next page()). A page a run is using fails once; the run goes on.
+ */
+export async function recycleBrowser(): Promise<void> {
+  await Promise.all([...tabs.values()].map((t) => close(t)));
+  await closeBrowser();
 }
 
 // Idle tabs (no viewer, no run) close; their cookies stay in memory.

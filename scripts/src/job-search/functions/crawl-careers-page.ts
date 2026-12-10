@@ -1,9 +1,10 @@
 // Gets every link on a company's career page and up to 3 levels deeper. Each page is read with a plain GET of the HTML
 // first; if that fails or finds (almost) nothing because the page is built by JavaScript, it is loaded in headless
-// Chromium and the rendered links are read. Pages are followed only on the career page's host, the company domain and
+// Chromium (one page at a time across the server) and the rendered links are read. Pages are followed only on the career page's host, the company domain and
 // hosts the career page links to with a job-looking path (the company's own job system); junk pages are not followed.
 // Ported from Job Spammer core/database/careerScraper.ts (Electron window → Playwright).
-import { getBrowser } from '../../shared/browser';
+import { getBrowser, withBrowserSlot } from '../../shared/browser';
+import { readCapped } from './page-utils';
 import type { CrawlResult } from '../types';
 
 const FETCH_TIMEOUT_MS = 20_000;
@@ -56,10 +57,13 @@ async function viaGet(url: string): Promise<string[]> {
     void res.body?.cancel();
     throw new NotAPageError(`not a web page (${type || 'download'})`);
   }
-  return cleanLinks(hrefsInHtml(await res.text()), res.url || url);
+  return cleanLinks(hrefsInHtml(await readCapped(res)), res.url || url);
 }
 
-async function viaBrowser(url: string): Promise<string[]> {
+/** One browser page at a time across the server (crawls of several entries share it). */
+const viaBrowser = (url: string): Promise<string[]> => withBrowserSlot(() => renderLinks(url));
+
+async function renderLinks(url: string): Promise<string[]> {
   const ctx = await (await getBrowser()).newContext({ userAgent: USER_AGENT, acceptDownloads: false });
   try {
     const page = await ctx.newPage();

@@ -11,7 +11,31 @@ const STOP_WORDS = new Set(['and', 'or', 'of', 'the', 'a', 'an', 'to', 'for', 'i
 export const errText = (err: unknown): string => (err instanceof Error ? err.message : String(err));
 const escapeRe = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
-/** GET with a time limit; throws on HTTP errors. */
+/** Most bytes read from one download; the rest is dropped (keeps memory low on huge pages / sitemaps). */
+export const MAX_PAGE_BYTES = 4 * 1024 * 1024;
+
+/** The response body as text, reading at most `max` bytes. */
+export async function readCapped(res: Response, max = MAX_PAGE_BYTES): Promise<string> {
+  if (!res.body) return '';
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let text = '';
+  let size = 0;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      size += value.byteLength;
+      text += decoder.decode(value, { stream: true });
+      if (size >= max) break;
+    }
+  } finally {
+    void reader.cancel().catch(() => undefined);
+  }
+  return text + decoder.decode();
+}
+
+/** GET with a time limit (body capped at MAX_PAGE_BYTES); throws on HTTP errors. */
 export async function getPage(url: string, signal: AbortSignal, timeoutMs: number): Promise<{ html: string; type: string }> {
   const res = await fetch(url, {
     headers: { 'User-Agent': USER_AGENT, Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8' },
@@ -22,7 +46,7 @@ export async function getPage(url: string, signal: AbortSignal, timeoutMs: numbe
     void res.body?.cancel();
     throw new Error(`HTTP ${res.status}`);
   }
-  return { html: await res.text(), type: res.headers.get('content-type') ?? '' };
+  return { html: await readCapped(res), type: res.headers.get('content-type') ?? '' };
 }
 
 export function decodeEntities(s: string): string {

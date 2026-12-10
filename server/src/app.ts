@@ -4,6 +4,7 @@ import { config } from './config.js';
 import { apiRoutes } from './routes/api.js';
 import { authPlugin } from './plugins/auth.js';
 import { failInterruptedRuns } from './lib/workflow.js';
+import { startMemoryGuard } from './lib/memory-guard.js';
 
 export async function buildApp() {
   const app = Fastify({ logger: { level: config.logLevel }, trustProxy: true });
@@ -12,6 +13,8 @@ export async function buildApp() {
 
   // Runs cut off by the last restart are marked failed (their state lived in the old process's memory).
   app.addHook('onReady', async () => {
+    // Restarts the browser / stops runs before the container's memory limit kills the server.
+    startMemoryGuard(app.supabase ?? undefined, app.log);
     if (!app.supabase) return;
     const n = await failInterruptedRuns(app.supabase);
     if (n) app.log.warn({ runs: n }, 'marked workflow runs interrupted by a restart as failed');

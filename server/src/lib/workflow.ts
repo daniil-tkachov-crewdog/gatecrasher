@@ -267,6 +267,16 @@ async function run(db: SupabaseClient, userId: string, r: UserRun, criteria: Sea
   }
 }
 
+/** Users with a workflow in progress (running, paused or waiting). */
+export const activeRunUsers = (): string[] => [...runs.entries()].filter(([, r]) => r.status !== 'idle').map(([u]) => u);
+
+/** Writes a line to a user's current run log (no-op without a run). */
+export async function logToRun(db: SupabaseClient, userId: string, type: 'system' | 'error', message: string, details?: string): Promise<void> {
+  const r = runs.get(userId);
+  if (!r || r.status === 'idle') return;
+  await logger(db, userId, r.runId ?? undefined).add(type, message, details);
+}
+
 /**
  * Server start: runs live only in this process's memory, so any run still marked "running" in the database was cut
  * off by a restart. Marks each one failed and writes an error line to its user's logs. Never throws.
