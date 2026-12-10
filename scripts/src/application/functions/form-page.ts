@@ -261,7 +261,10 @@ async function check(el: El, value: boolean): Promise<void> {
 }
 
 async function upload(page: Page, el: El, filePath: string): Promise<void> {
-  if ((await tagOf(el)) === 'input:file') return el.setInputFiles(filePath);
+  const tag = await tagOf(el);
+  if (tag === 'input:file') return el.setInputFiles(filePath);
+  if (tag.startsWith('textarea:') || tag.startsWith('select:') || /^input:(|text|email|tel|number|url|search|password|date)$/.test(tag))
+    throw new Error('this is a text field, not a CV upload field — use the file / Attach / Upload field');
   const chooser = page.waitForEvent('filechooser', { timeout: 8_000 }).catch(() => null);
   await click(el);
   const c = await chooser;

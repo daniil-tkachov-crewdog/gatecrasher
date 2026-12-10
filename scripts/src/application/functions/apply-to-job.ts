@@ -20,12 +20,32 @@ import { aiLabel, errText, extractJson, stepAi } from '../../job-search/function
 import { askUserForHelp } from '../../pipeline/ask-for-help';
 import type { JobAdvert, StepLog, WorkflowContext } from '../../pipeline/types';
 import { buildAccountContext, findSiteAccount, generatePassword, recordAccount, withPassword, type AccountContext } from './create-account';
+import { formBlockers, judgeConfirmation, snapshot, waitForConfirmation } from './confirmation';
 import { describeAction, describeFields, readFormPage, readFullText, runAction, waitForPage, type FormAction, type FormPage } from './form-page';
 import { applicationAddress, parseApplicationEmail, sendEmailApplication, smtpServer, COVER_LETTER_FORMAT } from './send-email-application';
 import { waitForVerificationEmail } from './wait-for-verification-email';
 
-/** Same error this many times on a page → the AI reads the whole page. */
-const DEEP_READ_AFTER = 2;
+/** Failed tries on one page before the app asks the user for help (from the first failure the AI reads the whole page). */
+const ASK_HELP_AFTER = 3;
+/** How long the app watches the page for a confirmation after a click that sends the application. */
+const CONFIRM_WAIT_FINAL_MS = 15_000;
+const CONFIRM_WAIT_MS = 3_000;
+
+/**
+ * Hardwired, not editable in Admin: added after every form prompt (also overrides older saved prompts that still ask the
+ * AI to say "submitted"). The app alone decides whether the application was sent.
+ */
+export const SCRIPT_SUBMIT_RULES = `
+
+HARD RULES OF THE APP (override everything above):
+- You never decide that the application was sent. The app checks the page itself after its clicks. Never return status
+  "submitted".
+- Always return EVERY action the page still needs: fill / select / tick / choose / upload_cv for every required or
+  unanswered field, then ONE click on the button that sends or moves the application forward. An answer without
+  actions is only allowed for "needs_user", "cannot_apply", "account_wall", "await_email" and "apply_by_email".
+- If the page still shows the form (or did not move on after the last try), something is missing: find it (empty
+  required fields, unticked required boxes, error messages, a missing CV file, a button lower on the page) and fix it.
+- "upload_cv" only on a file / attach / upload field of the CV, never on a text field.`;
 const MAX_HISTORY_LINES = 60;
 const MAX_DESCRIPTION_CHARS = 12_000;
 
@@ -41,13 +61,15 @@ export interface ApplyOptions {
   isLast: boolean;
 }
 
-type AiStatus = 'continue' | 'submitted' | 'needs_user' | 'cannot_apply' | 'await_email' | 'account_wall' | 'apply_by_email';
-const STATUSES: AiStatus[] = ['continue', 'submitted', 'needs_user', 'cannot_apply', 'await_email', 'account_wall', 'apply_by_email'];
+type AiStatus = 'continue' | 'needs_user' | 'cannot_apply' | 'await_email' | 'account_wall' | 'apply_by_email';
+const STATUSES: AiStatus[] = ['continue', 'needs_user', 'cannot_apply', 'await_email', 'account_wall', 'apply_by_email'];
 const ACTION_TYPES = new Set(['fill', 'select', 'check', 'choose', 'click', 'upload_cv', 'open_job']);
 const ACCOUNT_STATUSES: SiteAccountStatus[] = ['created', 'password_reset', 'logged_in'];
 
 export interface FormAnswer {
   status: AiStatus;
+  /** The AI claimed the application was sent ("submitted" / page "confirmation"). Never trusted: the app checks the page. */
+  claimedSent: boolean;
   note: string;
   page: string;
   final: boolean;
@@ -60,7 +82,9 @@ export interface FormAnswer {
 export function parseFormAnswer(output: string): FormAnswer {
   const d = extractJson(output) as Record<string, unknown>;
   if (!d || typeof d !== 'object' || Array.isArray(d)) throw new Error('The AI answer is not a JSON object');
-  const status = String(d.status ?? '') as AiStatus;
+  const raw = String(d.status ?? '');
+  // "submitted" from the AI is not a status: its actions are carried out like any other page, then the app checks.
+  const status = (raw === 'submitted' ? 'continue' : raw) as AiStatus;
   if (!STATUSES.includes(status)) throw new Error(`Unknown status "${String(d.status)}" in the AI answer`);
   const actions = (Array.isArray(d.actions) ? d.actions : [])
     .filter((a): a is Record<string, unknown> => !!a && typeof a === 'object' && ACTION_TYPES.has(String((a as Record<string, unknown>).type)))
@@ -75,6 +99,7 @@ export function parseFormAnswer(output: string): FormAnswer {
   const account = ACCOUNT_STATUSES.includes(d.account as SiteAccountStatus) ? (d.account as SiteAccountStatus) : null;
   return {
     status,
+    claimedSent: raw === 'submitted' || d.page === 'confirmation',
     note: typeof d.note === 'string' ? d.note.trim() : '',
     page: typeof d.page === 'string' ? d.page : '',
     final: d.final === true,
@@ -165,6 +190,13 @@ export async function applyToJob(ctx: WorkflowContext, job: JobAdvert, cv: CvFil
     let problems: string[] = [];
     let deep = false;
     let expectChange = false;
+    /** The page just before the app's last actions: a confirmation must be new compared with it. */
+    let beforeLastActions: { url: string; text: string } | null = null;
+    /** Script check: the application was sent. */
+    const sent = async (evidence: string): Promise<ApplyResult> => {
+      if (!applyStep) applyStep = await ctx.log.task('apply', `Step 6: Apply${who}`, page.url());
+      return result('submitted', evidence);
+    };
 
     const askHelp = async (problem: string): Promise<'done' | 'skip' | 'stopped'> => {
       const startUrl = page.url();
@@ -183,16 +215,15 @@ export async function applyToJob(ctx: WorkflowContext, job: JobAdvert, cv: CvFil
       }
       return answer;
     };
-    /** A failed try on this page. Returns what to do next. */
+    /** A failed try on this page. From the first one the AI reads the whole page; after ASK_HELP_AFTER the user is asked. */
     const failed = async (problem: string): Promise<'retry' | 'skip' | 'stopped'> => {
       problems.push(problem);
       await ctx.log.add('error', `Fill the application form: ${problem}${who}`, page.url());
-      if (problems.length < DEEP_READ_AFTER) return 'retry';
       if (!deep) {
         deep = true;
         await ctx.log.add('system', `Stuck on this page — the AI reads the whole page and the job advert${who}`, problems.join('\n'));
-        return 'retry';
       }
+      if (problems.length < ASK_HELP_AFTER) return 'retry';
       const answer = await askHelp(problem);
       return answer === 'done' ? 'retry' : answer;
     };
@@ -210,6 +241,11 @@ export async function applyToJob(ctx: WorkflowContext, job: JobAdvert, cv: CvFil
 
     for (let i = 0; i < maxPages; i++) {
       if (!(await ctx.checkpoint())) return stopped();
+      // A confirmation that showed up late (after the last check) still counts; only the script decides.
+      if (beforeLastActions) {
+        const late = judgeConfirmation(beforeLastActions, await snapshot(page));
+        if (late.confirmed) return sent(late.evidence);
+      }
       const form: FormPage = await readFormPage(page);
       const host = hostOf(form.url);
       if (host && lastHost && host !== lastHost) {
@@ -226,7 +262,10 @@ export async function applyToJob(ctx: WorkflowContext, job: JobAdvert, cv: CvFil
         expectChange = false;
       } else if (expectChange) {
         expectChange = false;
-        const next = await failed('the page did not move on after the actions (a field may be missing or wrong)');
+        const blockers = formBlockers(form.fields);
+        const next = await failed(
+          `the page did not move on after the actions — something is still missing${blockers.length ? `: ${blockers.join('; ')}` : ' (a field, a tick box, an error message or a button lower on the page)'}`,
+        );
         if (next === 'stopped') return stopped();
         if (next === 'skip') return result('action-required', `Stuck on ${form.url}: the page did not move on`);
       }
@@ -245,13 +284,19 @@ export async function applyToJob(ctx: WorkflowContext, job: JobAdvert, cv: CvFil
         }) +
         formRules.systemNote +
         boardNote +
-        (account?.note ?? '');
-      if (deep)
+        (account?.note ?? '') +
+        SCRIPT_SUBMIT_RULES;
+      if (deep) {
+        const blockers = formBlockers(form.fields);
         prompt += fillTemplate(formRules.deepReadNote, {
           PROBLEMS: problems.map((p) => `- ${p}`).join('\n'),
           FULL_PAGE: await readFullText(page),
           JOB_DESCRIPTION: description || '(not available)',
         });
+        prompt += `\n\nFOUND BY THE APP ON THIS PAGE (fix every one of these in your actions):\n${
+          blockers.length ? blockers.map((b) => `- ${b}`).join('\n') : '- no empty required field was detected: look for error messages, unticked consent boxes, custom dropdowns, a missing CV, or the real submit button'
+        }`;
+      }
       const task = await ctx.log.task('ai', `AI task: ${deep ? 'read the whole page and ' : ''}fill the application page${who}`, prompt);
       let answer: FormAnswer;
       try {
@@ -279,11 +324,6 @@ export async function applyToJob(ctx: WorkflowContext, job: JobAdvert, cv: CvFil
       }
 
       switch (answer.status) {
-        case 'submitted': {
-          if (!applyStep) applyStep = await ctx.log.task('apply', `Step 6: Apply${who}`, form.url);
-          return result('submitted', answer.note || 'The website confirmed the application');
-        }
-
         case 'cannot_apply': {
           if (!deep) {
             deep = true;
@@ -445,7 +485,17 @@ export async function applyToJob(ctx: WorkflowContext, job: JobAdvert, cv: CvFil
 
         case 'continue': {
           if (!answer.actions.length) {
-            const next = await failed(answer.note ? `no actions for this page (${answer.note})` : 'no actions for this page');
+            // The AI says it is sent: only the page can prove it.
+            if (answer.claimedSent && beforeLastActions) {
+              const c = await waitForConfirmation(page, beforeLastActions, CONFIRM_WAIT_MS, ctx.signal);
+              if (c.confirmed) return sent(c.evidence);
+            }
+            const problem = answer.claimedSent
+              ? 'the AI says the application was sent, but the page shows no confirmation — actions are still missing'
+              : answer.note
+                ? `no actions for this page (${answer.note})`
+                : 'no actions for this page';
+            const next = await failed(problem);
             if (next === 'stopped') return stopped();
             if (next === 'skip') return result('action-required', `Stuck on ${form.url}`);
             continue;
@@ -454,6 +504,8 @@ export async function applyToJob(ctx: WorkflowContext, job: JobAdvert, cv: CvFil
           if (answer.final && !applyStep) applyStep = await ctx.log.task('apply', `Step 6: Apply${who}`, form.url);
           const done: string[] = [];
           let actionError = '';
+          const before = await snapshot(page);
+          beforeLastActions = before;
           for (const a of answer.actions) {
             if (ctx.signal.aborted) return stopped();
             try {
@@ -467,6 +519,13 @@ export async function applyToJob(ctx: WorkflowContext, job: JobAdvert, cv: CvFil
           if (done.length) remember(done.join('; '));
           await ctx.log.add('apply', `Page actions${who}`, `${form.url}\n${[...done, actionError].filter(Boolean).join('\n')}`);
           await waitForPage(page);
+          // Script check after the app's own clicks: a new confirmation on the page = sent. Nothing else counts.
+          const clicked = answer.actions.some((a) => a.type === 'click' || a.type === 'choose');
+          if (clicked && !ctx.signal.aborted) {
+            const c = await waitForConfirmation(page, before, answer.final ? CONFIRM_WAIT_FINAL_MS : CONFIRM_WAIT_MS, ctx.signal);
+            if (c.confirmed) return sent(c.evidence);
+          }
+          if (ctx.signal.aborted) return stopped();
           if (actionError) {
             lastSignature = (await readFormPage(page).catch(() => null))?.signature ?? lastSignature;
             const next = await failed(actionError);

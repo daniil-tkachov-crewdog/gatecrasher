@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { applicationAddress, describeAction, parseApplicationEmail, parseFormAnswer, smtpServer } from '../index';
+import { applicationAddress, describeAction, formBlockers, judgeConfirmation, parseApplicationEmail, parseFormAnswer, smtpServer } from '../index';
 
 describe('fill the application form', () => {
   it('parses the AI answer for a page', () => {
@@ -22,6 +22,44 @@ describe('fill the application form', () => {
     expect(() => parseFormAnswer('{"status":"maybe","actions":[]}')).toThrow();
     expect(parseFormAnswer('{"status":"account_wall","actions":[]}').status).toBe('account_wall');
     expect(parseFormAnswer('{"status":"apply_by_email","email":"jobs@acme.com"}').email).toBe('jobs@acme.com');
+  });
+
+  it('never lets the AI mark the application as sent', () => {
+    const a = parseFormAnswer('{"status":"submitted","note":"Submitted the application","actions":[{"type":"click","id":"e36"}]}');
+    expect(a.status).toBe('continue');
+    expect(a.claimedSent).toBe(true);
+    expect(a.actions).toEqual([{ type: 'click', id: 'e36' }]);
+  });
+
+  it('confirms only a new thank-you text or a move to a confirmation URL', () => {
+    const form = { url: 'https://acme.com/jobs/1#apply', text: 'Senior Designer. Apply now. Send Application' };
+    expect(judgeConfirmation(form, form).confirmed).toBe(false);
+    expect(judgeConfirmation(form, { ...form, text: 'Please fill in the required fields' }).confirmed).toBe(false);
+    expect(judgeConfirmation(form, { ...form, text: 'Thank you for applying! We will be in touch.' }).confirmed).toBe(true);
+    expect(judgeConfirmation(form, { ...form, text: 'Your application has been submitted.' }).confirmed).toBe(true);
+    expect(judgeConfirmation(form, { url: 'https://acme.com/jobs/1/thank-you', text: 'Great' }).confirmed).toBe(true);
+    expect(judgeConfirmation(form, { url: 'https://acme.com/jobs/customer-success-manager', text: '' }).confirmed).toBe(false);
+    // Already on the page before the click: not proof.
+    const faq = { ...form, text: 'FAQ: after your application has been received we reply in 2 weeks' };
+    expect(judgeConfirmation(faq, faq).confirmed).toBe(false);
+  });
+
+  it('lists what still blocks the form', () => {
+    const b = formBlockers([
+      { id: 'e1', kind: 'text', label: 'First name', details: 'required, empty' },
+      { id: 'e2', kind: 'text', label: 'Last name', details: 'required, value "Tkachov"' },
+      { id: 'e3', kind: 'checkbox', label: 'I accept the privacy policy', details: 'required, unchecked' },
+      { id: 'e4', kind: 'file', label: 'Attach resume', details: 'required, no file' },
+      { id: 'e5', kind: 'email', label: 'Email', details: 'value "x", INVALID' },
+      { id: 'e6', kind: 'radio', label: 'Yes', details: 'required, checked, group auth' },
+      { id: 'e7', kind: 'radio', label: 'No', details: 'required, unchecked, group auth' },
+      { id: 'e8', kind: 'button', label: 'Send', details: '' },
+    ]);
+    expect(b).toHaveLength(4);
+    expect(b.join('\n')).toContain('e1');
+    expect(b.join('\n')).toContain('e3');
+    expect(b.join('\n')).toContain('e4');
+    expect(b.join('\n')).toContain('e5');
   });
 
   it('never shows the password in the history', () => {

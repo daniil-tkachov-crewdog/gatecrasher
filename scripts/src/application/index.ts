@@ -1,5 +1,6 @@
 // Public API of the application stage (4 Create an account, 5 Fill the application form, 6 Apply). Import only from here.
-export { applyToJob, parseFormAnswer, personalInfoJson, type ApplyResult, type ApplyStatus, type ApplyOptions, type FormAnswer } from './functions/apply-to-job';
+export { applyToJob, parseFormAnswer, SCRIPT_SUBMIT_RULES, personalInfoJson, type ApplyResult, type ApplyStatus, type ApplyOptions, type FormAnswer } from './functions/apply-to-job';
+export { judgeConfirmation, confirmationTexts, formBlockers, waitForConfirmation, type Confirmation } from './functions/confirmation';
 export { readFormPage, readFullText, describeFields, describeAction, runAction, type FormField, type FormPage, type FormAction } from './functions/form-page';
 export { sendEmailApplication, applicationAddress, parseApplicationEmail, smtpServer, COVER_LETTER_FORMAT, type ApplicationEmail } from './functions/send-email-application';
 export {

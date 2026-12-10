@@ -253,11 +253,12 @@ Rules:
 - End the actions with ONE "click" on the button that moves the application forward (Apply, Next, Continue, Review, Submit).
   Nothing may come after that click.
 - Captcha, or anything you really cannot do: return status "needs_user".
-- If the page confirms the application was sent (thank you / application received), return status "submitted" with no actions.
+- You never decide that the application was sent: the app checks the page itself after the click. Always return every
+  action the page still needs, ending with the click that sends or moves the application forward.
 - If this is not an application page and there is no way forward, return status "cannot_apply".
 
 Return only JSON, no other text:
-{"status": "continue" | "submitted" | "needs_user" | "cannot_apply",
+{"status": "continue" | "needs_user" | "cannot_apply",
  "note": "one short sentence about this page",
  "actions": [
   {"type": "fill", "id": "e1", "value": "text"},
@@ -331,7 +332,7 @@ export const APPLY_SYSTEM_NOTE = `
 
 APP RULES (always apply; they override the rules above where they differ):
 - "page" in the answer: "job_advert" (the advert itself, with an Apply button), "account_wall" (sign-up / register / log-in
-  page standing in front of the application), "application_form", "confirmation" (application sent) or "other".
+  page standing in front of the application), "application_form", "confirmation" (the page looks like a thank-you page; the app checks it itself) or "other".
 - Job advert page: click its Apply / Apply now button (status "continue"). If the advert says to apply by sending a CV / cover
   letter to an email address (and has no online form or Apply button), return status "apply_by_email" with no actions and put
   that address, exactly as written on the page, in "email".
