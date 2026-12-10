@@ -20,7 +20,7 @@ import { fillTemplate } from '../../shared/template';
 import { isPageTimeout, PAGE_LOAD_MS, recoverPage, withTimeout } from '../../shared/page-timeouts';
 import { clickElement, navigate, readCleanPage, settle, useJobSearchField, type CleanPage, type PageElement } from './browser-page';
 import type { EntryValues } from './entry-data';
-import { FILE_RE, JOB_URL_RE, aiLabel, decodeEntities, errText, extractJson, stepAi } from './page-utils';
+import { BANNED_HOST, CAREERS_HOST_RE, FILE_RE, JOB_URL_RE, aiLabel, decodeEntities, errText, extractJson, stepAi } from './page-utils';
 
 export interface CompanySearchResult {
   company: SourceCompany;
@@ -73,6 +73,12 @@ export function removalMatcher(words: string[]): (u: URL) => boolean {
     return re.test(path);
   };
 }
+
+/** A careers / jobs site host (not a job board, social or search site). */
+export const isCareersHost = (host: string): boolean => {
+  const h = host.toLowerCase().replace(/^www\./, '');
+  return CAREERS_HOST_RE.test(h) && !BANNED_HOST.test(h);
+};
 
 const onDomain = (host: string, domain: string): boolean => {
   const h = host.toLowerCase().replace(/^www\./, '');
@@ -237,8 +243,9 @@ async function searchCompany(ctx: WorkflowContext, company: SourceCompany, value
     if (!u || FILE_RE.test(u.pathname) || removed(u)) return null;
     if (onSite(u.hostname)) return u;
     const scope = jobPlatformScope(u);
-    if (!scope) return null;
-    if (platformScopes.has(scope) || fromSite) return u;
+    if (scope) return platformScopes.has(scope) || fromSite ? u : null;
+    // The company's careers site on another domain (search.jobs.barclays, careers.company.com, company.jobs).
+    if (fromSite && isCareersHost(u.hostname)) return u;
     return null;
   };
   const nextFromBacklog = (): Action | undefined => {
@@ -250,7 +257,11 @@ async function searchCompany(ctx: WorkflowContext, company: SourceCompany, value
   };
 
   let page: Page = await ctx.page();
-  let action: Action | undefined = { open: `https://${domain}`, text: 'Home page' };
+  // Start at the careers site when the AI gave one (its host is the company's too); else at the home page.
+  const careersStart = company.careersUrl ? normaliseUrl(company.careersUrl, `https://${domain}`) : null;
+  if (careersStart && !onSite(careersStart.hostname) && !jobPlatformScope(careersStart)) domains.add(careersStart.hostname.replace(/^www\./, ''));
+  let triedHome = !careersStart;
+  let action: Action | undefined = careersStart ? { open: careersStart.href, text: 'Careers site' } : { open: `https://${domain}`, text: 'Home page' };
   /** The page stopped responding: clear it (or open a fresh tab) so the next page starts clean. */
   const recover = async (): Promise<void> => {
     current = null;
@@ -287,6 +298,12 @@ async function searchCompany(ctx: WorkflowContext, company: SourceCompany, value
         });
       }
       if ('open' in todo) {
+        if (!read && !triedHome) {
+          // The careers site from the AI did not open: start from the home page instead.
+          triedHome = true;
+          action = { open: `https://${domain}`, text: 'Home page' };
+          continue;
+        }
         if (!read && !triedHttp) {
           triedHttp = true;
           action = { open: `http://${domain}`, text: 'Home page (http)' };
@@ -304,6 +321,11 @@ async function searchCompany(ctx: WorkflowContext, company: SourceCompany, value
     }
     read++;
     opened.add(key(pageUrl));
+    // Arrived on the company's careers site on another domain: its links are the company's too.
+    {
+      const u = new URL(pageUrl);
+      if (!onSite(u.hostname) && !jobPlatformScope(u) && isCareersHost(u.hostname)) domains.add(u.hostname.toLowerCase().replace(/^www\./, ''));
+    }
     const fromSite = onSite(new URL(pageUrl).hostname);
     if (!fromSite) {
       const scope = jobPlatformScope(new URL(pageUrl));
@@ -312,9 +334,10 @@ async function searchCompany(ctx: WorkflowContext, company: SourceCompany, value
 
     // The website's own job search field.
     let searched = '';
-    if (web.useSearchField && !searchUsed) {
+    // Only on a careers / jobs page: never a shop's or a bank's own site search.
+    const careersPage = JOB_URL_RE.test(new URL(pageUrl).pathname) || isCareersHost(new URL(pageUrl).hostname) || !!jobPlatformScope(new URL(pageUrl));
+    if (web.useSearchField && !searchUsed && careersPage) {
       try {
-        const careersPage = JOB_URL_RE.test(new URL(pageUrl).pathname) || !!jobPlatformScope(new URL(pageUrl));
         const typed = await useJobSearchField(page, ctx.signal, { jobTitle: values.JOB_TITLE ?? '', location: values.LOCATION === 'any' ? '' : (values.LOCATION ?? '') }, {
           job: web.searchFieldWords,
           location: web.locationFieldWords,

@@ -15,6 +15,9 @@ export const LOW_MEMORY_ARGS = [
   '--mute-audio',
   '--no-first-run',
   '--renderer-process-limit=2',
+  // No navigator.webdriver / "controlled by automated software" signs (see browser-identity.ts).
+  '--disable-blink-features=AutomationControlled',
+  '--lang=en-GB',
   // HttpsUpgrades: plain-http sites open as they are (no hidden https retry that interrupts the page load).
   '--disable-features=site-per-process,IsolateOrigins,Translate,MediaRouter,OptimizationHints,HttpsUpgrades,HttpsFirstBalancedModeAutoEnable',
   '--disable-site-isolation-trials',

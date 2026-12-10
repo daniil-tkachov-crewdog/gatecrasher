@@ -5,6 +5,11 @@ export const USER_AGENT = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit
 export const JOB_URL_RE = /(job|career|vacanc|position|opening|role|recruit|hiring|opportunit)/i;
 export const JUNK_URL_RE =
   /(terms|privacy|cookie|legal|polic|accessibility|sitemap|login|log-in|signin|sign-in|register|signup|sign-up|blog|news|press|investor|modern-slavery|contact|about-us)/i;
+/** Never a company's own website or careers site: job-listing sites, professional / social networks and search engines. */
+export const BANNED_HOST =
+  /(^|\.)(linkedin|indeed|glassdoor|reed|totaljobs|cv-library|cvlibrary|monster|ziprecruiter|simplyhired|careerbuilder|adzuna|jooble|talent|jobsite|jobserve|caterer|cwjobs|guardianjobs|workcircle|careerjet|neuvoo|jobrapido|jobtome|whatjobs|lensa|dice|hired|wellfound|angel|otta|welcometothejungle|seek|jora|naukri|stepstone|xing|totaljobsgroup|google|bing|yahoo|duckduckgo|facebook|twitter|x|instagram|youtube|tiktok|reddit|gumtree|craigslist|upwork|fiverr|freelancer)\.[a-z.]+$/i;
+/** A careers / jobs site on its own host (careers.company.com, jobs.company.com, search.jobs.company, company.jobs). */
+export const CAREERS_HOST_RE = /(^|[.-])(careers?|jobs?|vacanc(y|ies)|recruit(ing|ment)?|talent|join(us)?|apply|hiring|work(with|for)us)([.-]|$)/i;
 export const FILE_RE = /\.(pdf|docx?|xlsx?|pptx?|zip|jpe?g|png|gif|svg|webp|ico|mp4|mp3|css|js|json|xml|rss|txt)$/i;
 const STOP_WORDS = new Set(['and', 'or', 'of', 'the', 'a', 'an', 'to', 'for', 'in', 'at', '&', '-', '/']);
 

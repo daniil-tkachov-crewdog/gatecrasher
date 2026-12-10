@@ -4,6 +4,7 @@
 // hosts the career page links to with a job-looking path (the company's own job system); junk pages are not followed.
 // Ported from Job Spammer core/database/careerScraper.ts (Electron window → Playwright).
 import { getBrowser, withBrowserSlot } from '../../shared/browser';
+import { newChromeContext } from '../../shared/browser-identity';
 import { PAGE_CALL_MS, PAGE_LOAD_MS, PAGE_READ_MS, withTimeout } from '../../shared/page-timeouts';
 import { readCapped } from './page-utils';
 import type { CrawlResult } from '../types';
@@ -65,7 +66,7 @@ async function viaGet(url: string): Promise<string[]> {
 const viaBrowser = (url: string): Promise<string[]> => withBrowserSlot(() => renderLinks(url));
 
 async function renderLinks(url: string): Promise<string[]> {
-  const ctx = await (await getBrowser()).newContext({ userAgent: USER_AGENT, acceptDownloads: false });
+  const ctx = await newChromeContext(await getBrowser(), { acceptDownloads: false });
   try {
     const page = await ctx.newPage();
     page.on('popup', (p) => void p.close());

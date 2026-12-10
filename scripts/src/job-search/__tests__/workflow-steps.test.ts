@@ -30,6 +30,21 @@ describe('workflow steps', () => {
     expect(dropBanned(list).kept.map((c) => c.name)).toEqual(['Acme', 'X']);
   });
 
+  it('keeps a careers site on another domain, never a job board', () => {
+    const out = JSON.stringify({ companies: [
+      { name: 'Barclays', domain: 'barclays.com', careersUrl: 'https://search.jobs.barclays/' },
+      { name: 'Amazon', domain: 'amazon.co.uk', careersUrl: 'https://www.amazon.jobs/en/' },
+      { name: 'Lloyds', domain: 'lloydsbankinggroup.com', careersUrl: 'https://lbg.wd3.myworkdayjobs.com/lbg_Careers' },
+      { name: 'Y', domain: 'y.com', careersUrl: 'https://uk.indeed.com/cmp/y/jobs' },
+    ] });
+    expect(parseCompanies(out).map((c) => c.careersUrl)).toEqual([
+      'https://search.jobs.barclays/',
+      'https://www.amazon.jobs/en/',
+      'https://lbg.wd3.myworkdayjobs.com/lbg_Careers',
+      '',
+    ]);
+  });
+
   it('title matcher needs every meaningful word', () => {
     expect(titleMatcher('Frontend Developer')('Senior Frontend Developer (React)')).toBe(7);
     expect(titleMatcher('Frontend Developer')('Backend Developer')).toBe(-1);

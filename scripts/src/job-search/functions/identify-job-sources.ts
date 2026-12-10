@@ -7,7 +7,19 @@ import { fillTemplate } from '../../shared/template';
 import { GIVEN_AGENCIES_PROMPT_TEMPLATE, GIVEN_COMPANIES_PROMPT_TEMPLATE, jobSourceWords } from '../../shared/contracts';
 import type { SourceCompany, WorkflowContext } from '../../pipeline/types';
 import { hasGivenCompanies, type EntryValues } from './entry-data';
-import { aiLabel, errText, extractJson, stepAi } from './page-utils';
+import { BANNED_HOST, aiLabel, errText, extractJson, stepAi } from './page-utils';
+import { isCareersHost, jobPlatformScope } from './website-search';
+
+/**
+ * Hardwired, added after the (admin-editable) companies prompt: the careers site, where the website search starts.
+ * Careers sites often live on another domain (careers.company.com, company.jobs, Workday, Greenhouse...).
+ */
+export const CAREERS_URL_NOTE = `
+
+Also give for each entry "careersUrl": the direct URL of the page that lists its open jobs (its careers / jobs site).
+It may be on another domain than the main website (e.g. careers.company.com, jobs.company.com, company.jobs, or its own
+page on a job platform such as Workday, Greenhouse, Lever, SmartRecruiters, Ashby, Workable). Never a job board
+(LinkedIn, Indeed, Glassdoor...) or a search result. Use "" if you cannot find it.`;
 
 export function cleanDomain(raw: string): string {
   return raw
@@ -19,17 +31,26 @@ export function cleanDomain(raw: string): string {
     .replace(/^www\./, '');
 }
 
-/** Keeps careersUrl only if it is on the company's own domain (or a subdomain of it); otherwise ''. */
+/**
+ * Keeps careersUrl when it is the company's careers site: on its own domain (or a subdomain), its page on a job platform,
+ * or a careers / jobs site on another domain (careers.company.com, company.jobs...). Job boards, social and search sites
+ * give ''.
+ */
 export function cleanCareersUrl(raw: string, domain: string): string {
   const url = raw.trim();
   if (!url) return '';
-  let host: string;
+  let u: URL;
   try {
-    host = new URL(/^https?:\/\//i.test(url) ? url : `https://${url}`).hostname.toLowerCase().replace(/^www\./, '');
+    u = new URL(/^https?:\/\//i.test(url) ? url : `https://${url}`);
   } catch {
     return '';
   }
-  return host === domain || host.endsWith(`.${domain}`) ? url : '';
+  if (!/^https?:$/.test(u.protocol)) return '';
+  const host = u.hostname.toLowerCase().replace(/^www\./, '');
+  if (host === domain || host.endsWith(`.${domain}`)) return u.href;
+  if (BANNED_HOST.test(host)) return '';
+  if (jobPlatformScope(u) || isCareersHost(host)) return u.href;
+  return '';
 }
 
 export function parseCompanies(output: string): SourceCompany[] {
@@ -53,9 +74,6 @@ export function parseCompanies(output: string): SourceCompany[] {
   return [...byDomain.values()];
 }
 
-/** Never a company's own website: job-listing sites, professional / social networks and search engines. */
-const BANNED_HOST =
-  /(^|\.)(linkedin|indeed|glassdoor|reed|totaljobs|cv-library|cvlibrary|monster|ziprecruiter|simplyhired|careerbuilder|adzuna|jooble|talent|jobsite|jobserve|caterer|cwjobs|guardianjobs|workcircle|careerjet|neuvoo|jobrapido|jobtome|whatjobs|lensa|dice|hired|wellfound|angel|otta|welcometothejungle|seek|jora|naukri|stepstone|xing|totaljobsgroup|google|bing|yahoo|duckduckgo|facebook|twitter|x|instagram|youtube|tiktok|reddit|gumtree|craigslist|upwork|fiverr|freelancer)\.[a-z.]+$/i;
 
 /** Splits the AI answer into own websites and banned sites (with the reason). */
 export function dropBanned(list: SourceCompany[]): { kept: SourceCompany[]; dropped: string[] } {
@@ -68,7 +86,7 @@ export function dropBanned(list: SourceCompany[]): { kept: SourceCompany[]; drop
   return { kept, dropped };
 }
 
-/** Web search branch: forces the answer to be {"companies": [{"name", "domain"}]} JSON, nothing else. */
+/** Web search branch: forces the answer to be {"companies": [{"name", "domain", "careersUrl"}]} JSON, nothing else. */
 const NAME_DOMAIN_FORMAT: JsonFormat = {
   name: 'companies',
   schema: {
@@ -81,8 +99,8 @@ const NAME_DOMAIN_FORMAT: JsonFormat = {
         items: {
           type: 'object',
           additionalProperties: false,
-          required: ['name', 'domain'],
-          properties: { name: { type: 'string' }, domain: { type: 'string' } },
+          required: ['name', 'domain', 'careersUrl'],
+          properties: { name: { type: 'string' }, domain: { type: 'string' }, careersUrl: { type: 'string' } },
         },
       },
     },
@@ -101,7 +119,7 @@ export async function identifyJobSources(ctx: WorkflowContext, values: EntryValu
   const given = hasGivenCompanies(values);
   const web = ctx.settings.webSearch;
   const template = given ? (agencies ? GIVEN_AGENCIES_PROMPT_TEMPLATE : GIVEN_COMPANIES_PROMPT_TEMPLATE) : agencies ? web.agenciesPrompt : web.companiesPrompt;
-  const prompt = fillTemplate(template, values);
+  const prompt = fillTemplate(template, values) + CAREERS_URL_NOTE;
 
   const task = await ctx.log.task('ai', given ? `AI task: Find the websites of ${values.COMPANIES}` : `AI task: ${stepName}`, prompt);
   let output: string;
@@ -124,7 +142,7 @@ export async function identifyJobSources(ctx: WorkflowContext, values: EntryValu
     await ctx.log.add(
       'data',
       `${agencies ? 'Recruitment agencies' : 'Job sources'} identified: ${kept.length} ${w.many}`,
-      kept.map((c) => `${c.name} — ${c.domain}`).join('\n'),
+      kept.map((c) => `${c.name} — ${c.domain}${c.careersUrl ? ` — careers: ${c.careersUrl}` : ''}`).join('\n'),
     );
     return kept;
   } catch (err) {

@@ -7,7 +7,7 @@
 // - Cookies / logins are kept between runs; the page closes after IDLE_MS with no viewer and no run (its cookies are
 //   kept in memory and restored on reopen; a server restart clears them).
 import type { BrowserContext, CDPSession, Page } from 'playwright-core';
-import { closeBrowser, getBrowser } from '@gatecrasher/scripts/shared';
+import { closeBrowser, getBrowser, newChromeContext } from '@gatecrasher/scripts/shared';
 
 export const HOME_URL = 'https://www.google.com';
 export const VIEWPORT = { width: 1280, height: 900 } as const;
@@ -104,7 +104,8 @@ async function syncScreencast(t: Tab): Promise<void> {
 }
 
 async function open(t: Tab): Promise<Page> {
-  const context = await (await getBrowser()).newContext({ viewport: VIEWPORT, acceptDownloads: false, ...(t.storage ? { storageState: t.storage } : {}) });
+  // A real desktop Chrome identity (user agent, client hints, UK language / time zone, automation signs hidden).
+  const context = await newChromeContext(await getBrowser(), { viewport: VIEWPORT, acceptDownloads: false, ...(t.storage ? { storageState: t.storage } : {}) });
   t.context = context;
   const page = await context.newPage();
   const isMain = (f: unknown) => f === page.mainFrame();
