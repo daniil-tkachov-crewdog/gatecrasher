@@ -151,8 +151,8 @@ export async function runDatabaseSearch(ctx: WorkflowContext, lists: EntryLists)
 
   // ---- Step 4: Verify the job is live ----
   if (!(await ctx.checkpoint())) return null;
-  const step4 = await ctx.log.task('system', 'Step 4: Job verification', `${kept.length} pages — live and a way to apply`);
-  const live = await verifyJobs(ctx, kept.map((p) => ({ url: p.url, company: p.entry.name, title: p.title, location: p.location })));
+  const step4 = await ctx.log.task('system', 'Step 4: Job verification', `${kept.length} pages — live, a job advert, a way to apply`);
+  const live = await verifyJobs(ctx, kept.map((p) => ({ url: p.url, company: p.entry.name, title: p.title, location: p.location })), lists);
   if (!live) return null;
   await step4.end('done', { details: `${live.length} of ${kept.length} job adverts are live with a way to apply` });
   return live;

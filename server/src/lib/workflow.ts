@@ -13,7 +13,7 @@ import { config } from '../config.js';
 import { logger, type LogTask } from './logger.js';
 import { userStore } from './store.js';
 import { toDbEntry, type SourceRow } from './rows.js';
-import { adminEntryFields, adminWebSearch } from './admin-store.js';
+import { adminEntryFields, adminVerify, adminWebSearch } from './admin-store.js';
 
 export interface WorkflowState {
   status: WorkflowStatus;
@@ -65,11 +65,12 @@ function setStatus(r: UserRun, next: WorkflowStatus): void {
 
 async function loadSettings(db: SupabaseClient, userId: string): Promise<WorkflowSettingsData> {
   const s = userStore(db, userId);
-  const [jobSource, userEntryData, adminEntryData, webSearch, candidateData, pdfCv, filter, userTexts, userAiOptions, cvProfile, application] = await Promise.all([
+  const [jobSource, userEntryData, adminEntryData, webSearch, verify, candidateData, pdfCv, filter, userTexts, userAiOptions, cvProfile, application] = await Promise.all([
     s.get('job_source'),
     s.get('entry_data'),
     adminEntryFields(db),
     adminWebSearch(db),
+    adminVerify(db),
     s.get('candidate_data'),
     s.get('pdf_cv'),
     s.get('filter'),
@@ -83,7 +84,7 @@ async function loadSettings(db: SupabaseClient, userId: string): Promise<Workflo
   // Admin → Workflow → Web search: its companies prompt, model (if chosen) and web search tick box are used in every run.
   const texts = { ...userTexts, jobSourcesPrompt: webSearch.companiesPrompt };
   const aiOptions = { ...userAiOptions, jobSourcesPrompt: { model: webSearch.model || userAiOptions.jobSourcesPrompt.model, webSearch: webSearch.webSearch } };
-  return { source: jobSource.source, entryData, linkRemovalWords: webSearch.removalWords, candidateData, pdfCv, filter, texts, aiOptions, cvProfile, application };
+  return { source: jobSource.source, entryData, linkRemovalWords: webSearch.removalWords, verify, candidateData, pdfCv, filter, texts, aiOptions, cvProfile, application };
 }
 
 /** Saves the report: JSON file in the 'reports' bucket + a row in public.reports. Never throws. */

@@ -93,8 +93,8 @@ async function runAiSearch(ctx: WorkflowContext, values: EntryValues, lists: Ent
   const found: JobAdvert[] = results.flatMap((r) => r.jobs.filter((j) => !seen.has(j.url) && seen.add(j.url)));
 
   // Job verification: live, with an apply form, Apply button or apply email.
-  const step4 = await ctx.log.task('system', 'Step 4: Job verification', `${found.length} pages — live and a way to apply`);
-  const jobs = await verifyJobs(ctx, found);
+  const step4 = await ctx.log.task('system', 'Step 4: Job verification', `${found.length} pages — live, a job advert, a way to apply`);
+  const jobs = await verifyJobs(ctx, found, lists);
   if (!jobs) return null;
   await step4.end('done', { details: `${jobs.length} of ${found.length} job pages are live with a way to apply` });
   if (!(await ctx.checkpoint())) return null;

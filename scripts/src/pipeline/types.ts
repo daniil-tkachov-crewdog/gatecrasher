@@ -21,6 +21,7 @@ import type {
   PdfCvSettings,
   TaskOutcome,
   WorkflowTextSetting,
+  VerifyStepSettings,
 } from '../shared/contracts';
 
 export interface StepLog {
@@ -53,6 +54,8 @@ export interface WorkflowSettingsData {
   entryData: EntryDataSettings;
   /** Admin → Workflow → Web search: website scan link removal words. */
   linkRemovalWords: string[];
+  /** Admin → Workflow → Job verification: keyword lists. */
+  verify: VerifyStepSettings;
   candidateData: CandidateDataSettings;
   pdfCv: PdfCvSettings;
   filter: FilterStepSettings;

@@ -1,7 +1,7 @@
 // Admin workflow step pop-up panels: Settings (tick list of fields) and Scripts (view, edit, approve, save).
 import { useEffect, useState } from 'react';
 import { Button, EmptyState, Modal } from '@gatecrasher/design';
-import { WEB_SEARCH_MODELS, WEB_SEARCH_PROMPT_PLACEHOLDERS, type WebSearchStepSettings } from '@gatecrasher/scripts/contracts';
+import { VERIFY_WORD_LISTS, WEB_SEARCH_MODELS, WEB_SEARCH_PROMPT_PLACEHOLDERS, type VerifyStepSettings, type WebSearchStepSettings } from '@gatecrasher/scripts/contracts';
 import { ModelSelect } from '../settings/components/common';
 import { adminApi, type StepScript } from './adminApi';
 
@@ -131,6 +131,61 @@ export function WebSearchSettings() {
       <div className="gc-row">
         <Button variant="primary" onClick={() => void save()} disabled={!dirty || busy}>{busy ? 'Saving…' : 'Save'}</Button>
         {dirty && <Button onClick={() => { setValue(saved); setWords(saved!.removalWords.join('\n')); }}>Cancel</Button>}
+      </div>
+    </div>
+  );
+}
+
+const toLines = (v: VerifyStepSettings): Record<keyof VerifyStepSettings, string> =>
+  Object.fromEntries(VERIFY_WORD_LISTS.map(({ key }) => [key, v[key].join('\n')])) as Record<keyof VerifyStepSettings, string>;
+const fromLines = (t: Record<keyof VerifyStepSettings, string>): VerifyStepSettings =>
+  Object.fromEntries(VERIFY_WORD_LISTS.map(({ key }) => [key, [...new Set(t[key].split(/[\n,]/).map((w) => w.trim().toLowerCase()).filter(Boolean))]])) as unknown as VerifyStepSettings;
+
+/** Job verification step (both branches): the keyword lists the script looks for on each page. */
+export function VerifySettings() {
+  const [text, setText] = useState<Record<keyof VerifyStepSettings, string> | null>(null);
+  const [saved, setSaved] = useState<VerifyStepSettings | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    adminApi.stepSettings<VerifyStepSettings>('verify').then((v) => { setSaved(v); setText(toLines(v)); }, (e) => setError(errText(e)));
+  }, []);
+
+  if (!text || !saved) return error ? <p className="gc-alert gc-alert--danger">{error}</p> : <EmptyState>Loading…</EmptyState>;
+  const next = fromLines(text);
+  const dirty = JSON.stringify(next) !== JSON.stringify(saved);
+  const save = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      const v = await adminApi.saveStepSettings('verify', next);
+      setSaved(v);
+      setText(toLines(v));
+    } catch (e) {
+      setError(errText(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="gc-stack">
+      <p className="gc-muted" style={{ margin: 0 }}>
+        Used by both Job verification steps (Web search and Database search), in every user's workflow. One word or phrase per line, any letter case.
+        A page is kept when it loads, is a job advert and has an apply form, Apply button or apply email. The job title and location of the run are looked for too.
+      </p>
+      {VERIFY_WORD_LISTS.map(({ key, label, hint }) => (
+        <div key={key} className="gc-stack" style={{ gap: 8 }}>
+          <strong>{label} <span className="gc-muted" style={{ fontWeight: 400 }}>({next[key].length})</span></strong>
+          <p className="gc-muted" style={{ margin: 0 }}>{hint}</p>
+          <textarea className="admin-code__text admin-prompt" value={text[key]} onChange={(e) => setText({ ...text, [key]: e.target.value })} spellCheck={false} rows={10} />
+        </div>
+      ))}
+      {error && <p className="gc-alert gc-alert--danger">{error}</p>}
+      <div className="gc-row">
+        <Button variant="primary" onClick={() => void save()} disabled={!dirty || busy}>{busy ? 'Saving…' : 'Save'}</Button>
+        {dirty && <Button onClick={() => setText(toLines(saved))}>Cancel</Button>}
       </div>
     </div>
   );

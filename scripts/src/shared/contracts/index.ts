@@ -4,3 +4,4 @@ export * from './options';
 export * from './prompts';
 export * from './searchQuery';
 export * from './logs';
+export * from './verify';

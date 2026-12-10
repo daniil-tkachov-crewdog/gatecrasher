@@ -2,10 +2,10 @@
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { DEFAULT_LINK_REMOVAL_WORDS, ENTRY_FIELD_OPTIONS, WEB_SEARCH_COMPANIES_PROMPT_TEMPLATE, type EntryDataSettings, type WebSearchStepSettings } from '@gatecrasher/scripts/contracts';
+import { DEFAULT_LINK_REMOVAL_WORDS, VERIFY_WORD_LISTS, defaultVerifySettings, type VerifyStepSettings, ENTRY_FIELD_OPTIONS, WEB_SEARCH_COMPANIES_PROMPT_TEMPLATE, type EntryDataSettings, type WebSearchStepSettings } from '@gatecrasher/scripts/contracts';
 
-export type AdminStep = 'entry' | 'webSearch';
-export const ADMIN_STEPS: readonly AdminStep[] = ['entry', 'webSearch'];
+export type AdminStep = 'entry' | 'webSearch' | 'verify';
+export const ADMIN_STEPS: readonly AdminStep[] = ['entry', 'webSearch', 'verify'];
 
 /** Backend source files each step runs, shown in its Scripts tab (paths from the repo root). */
 export const STEP_SCRIPTS: Record<AdminStep, string[]> = {
@@ -17,6 +17,7 @@ export const STEP_SCRIPTS: Record<AdminStep, string[]> = {
     'scripts/src/job-search/functions/page-utils.ts',
     'scripts/src/shared/ai.ts',
   ],
+  verify: ['scripts/src/job-search/functions/verify-job.ts', 'scripts/src/shared/contracts/verify.ts'],
 };
 
 const repoRoot = fileURLToPath(new URL('../../../', import.meta.url));
@@ -27,7 +28,7 @@ export const allEntryFieldsOn = (): EntryDataSettings =>
 export const defaultWebSearchSettings = (): WebSearchStepSettings => ({ companiesPrompt: WEB_SEARCH_COMPANIES_PROMPT_TEMPLATE, model: '', webSearch: true, removalWords: [...DEFAULT_LINK_REMOVAL_WORDS] });
 
 /** Default settings of each step. */
-const DEFAULTS: Record<AdminStep, () => unknown> = { entry: allEntryFieldsOn, webSearch: defaultWebSearchSettings };
+const DEFAULTS: Record<AdminStep, () => unknown> = { entry: allEntryFieldsOn, webSearch: defaultWebSearchSettings, verify: defaultVerifySettings };
 
 function cleanSettings(step: AdminStep, value: unknown): unknown {
   if (step === 'entry') {
@@ -42,6 +43,13 @@ function cleanSettings(step: AdminStep, value: unknown): unknown {
       : [...DEFAULT_LINK_REMOVAL_WORDS];
     const model = typeof v.model === 'string' ? v.model.trim() : '';
     return { companiesPrompt: prompt, model, webSearch: v.webSearch !== false, removalWords: words } satisfies WebSearchStepSettings;
+  }
+  if (step === 'verify') {
+    const v = (value ?? {}) as Record<string, unknown>;
+    const def = defaultVerifySettings();
+    const clean = (x: unknown, d: string[]): string[] =>
+      Array.isArray(x) ? [...new Set(x.filter((w): w is string => typeof w === 'string').map((w) => w.trim().toLowerCase()).filter(Boolean))] : d;
+    return Object.fromEntries(VERIFY_WORD_LISTS.map(({ key }) => [key, clean(v[key], def[key])])) as unknown as VerifyStepSettings;
   }
   return value;
 }
@@ -113,5 +121,14 @@ export async function adminWebSearch(db: SupabaseClient): Promise<WebSearchStepS
     return (await getStepSettings(db, 'webSearch')) as WebSearchStepSettings;
   } catch {
     return defaultWebSearchSettings();
+  }
+}
+
+/** Admin "Job verification" keyword lists; defaults when unset or when the table is not there yet. */
+export async function adminVerify(db: SupabaseClient): Promise<VerifyStepSettings> {
+  try {
+    return (await getStepSettings(db, 'verify')) as VerifyStepSettings;
+  } catch {
+    return defaultVerifySettings();
   }
 }

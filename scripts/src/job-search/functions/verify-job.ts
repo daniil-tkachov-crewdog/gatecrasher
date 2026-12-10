@@ -1,14 +1,20 @@
 // "Job verification" step (Web search branch 2.1.2, Database search branch 2.2.3): opens each job page live in the app's
 // Browser tab and keeps it only if
-// 1. it loads with no error (HTTP status below 400), and
-// 2. it has a way to apply: an apply form, an Apply button / link, or an email address the company wants the CV sent to.
-// The page and every frame in it (embedded job boards) are checked. No AI.
+// 1. it loads with no error (HTTP status below 400),
+// 2. it is a job advert: Google job data (schema.org JobPosting), or 2+ signals from the job advert words plus the job
+//    title and location of the run, and
+// 3. it has a way to apply: an apply form, an Apply button / link, or an email address the company wants the CV sent to.
+// The keyword lists come from Admin → Workflow → Job verification settings. The page and every frame in it (embedded
+// job boards) are checked. No AI.
 import type { Frame } from 'playwright-core';
 import type { JobAdvert, WorkflowContext } from '../../pipeline/types';
+import { defaultVerifySettings, type VerifyStepSettings } from '../../shared/contracts';
 import { navigate, settle } from './browser-page';
-import { errText } from './page-utils';
+import type { EntryLists } from './entry-data';
+import { errText, titleMatcher } from './page-utils';
 
 const VERIFY_TIMEOUT_MS = 45_000;
+const MIN_ADVERT_SIGNALS = 2;
 
 export type ApplyMethod = 'form' | 'button' | 'email';
 
@@ -18,63 +24,93 @@ export interface ApplyFound {
   detail: string;
 }
 
-// Runs in the page (each frame): finds apply forms, Apply buttons / links and apply email addresses.
-const FIND_APPLY_JS = `(() => {
-  const found = []
+interface FrameScan {
+  apply: ApplyFound[];
+  /** Job advert words found on the page. */
+  advertWords: string[];
+  jobPosting: boolean;
+  text: string;
+}
+
+const escapeRe = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/** Regex source matching any of the phrases as whole words (any letters, any language). */
+export function phrasesRe(words: string[]): string {
+  const clean = [...new Set(words.map((w) => w.trim().toLowerCase()).filter(Boolean))].sort((a, b) => b.length - a.length);
+  if (!clean.length) return '(?!)';
+  return `(?:^|[^\\p{L}\\p{N}])(${clean.map((w) => escapeRe(w).replace(/\s+/g, '[\\s\\-]+')).join('|')})(?=$|[^\\p{L}\\p{N}])`;
+}
+
+// Runs in each frame with the keyword regexes: apply forms, Apply buttons / links, apply emails, job advert words.
+const SCAN_FN = `(cfg) => {
+  const re = (src) => new RegExp(src, 'iu')
+  const reAll = (src) => new RegExp(src, 'giu')
+  const BUTTON = re(cfg.button), FORM = reAll(cfg.form), EMAIL = re(cfg.email), ADVERT = reAll(cfg.advert)
+  const MAILBOX = re('^(' + cfg.mailboxes + ')')
+  const apply = []
   const visible = (el) => { const r = el.getBoundingClientRect(); const s = getComputedStyle(el); return r.width > 0 && r.height > 0 && s.visibility !== 'hidden' && s.display !== 'none' }
   const label = (el) => (el.innerText || el.value || el.getAttribute('aria-label') || el.title || '').replace(/\\s+/g, ' ').trim()
 
-  // 1. Apply form: a form (or the page) with a CV upload, or with name/email fields and a submit button.
+  // 1. Apply form: a file upload, or 2+ form field words in its labels / names / placeholders.
   for (const f of document.querySelectorAll('form')) {
     if (!visible(f)) continue
-    const file = f.querySelector('input[type=file]')
-    const email = f.querySelector('input[type=email], input[name*=email i], input[id*=email i]')
-    const name = f.querySelector('input[name*=name i], input[id*=name i], input[autocomplete*=name]')
-    const submit = f.querySelector('button, input[type=submit]')
-    const search = f.querySelector('input[type=search]') || /search|newsletter|subscribe|login|sign.?in/i.test((f.action || '') + ' ' + (f.id || '') + ' ' + (f.className || ''))
-    if (search) continue
-    if (file) found.push({ method: 'form', detail: 'Form with a CV / file upload' })
-    else if (email && name && submit && f.querySelectorAll('input, textarea, select').length >= 3) found.push({ method: 'form', detail: 'Form with name and email fields' })
+    if (f.querySelector('input[type=search]') || /search|newsletter|subscribe|login|sign.?in/i.test((f.action || '') + ' ' + (f.id || '') + ' ' + (f.className || ''))) continue
+    if (f.querySelector('input[type=file]')) { apply.push({ method: 'form', detail: 'Form with a file upload' }); continue }
+    const fieldText = [...f.querySelectorAll('label, input, textarea, select')].map((e) => [e.innerText, e.name, e.id, e.placeholder, e.getAttribute('aria-label')].filter(Boolean).join(' ')).join(' | ')
+    const hits = new Set([...fieldText.matchAll(FORM)].map((m) => m[1].toLowerCase()))
+    if (hits.size >= 2 && f.querySelector('button, input[type=submit]')) apply.push({ method: 'form', detail: 'Form fields: ' + [...hits].slice(0, 6).join(', ') })
   }
 
   // 2. Apply button or link.
-  const APPLY = /^(apply|apply now|apply here|apply online|apply today|apply for (this|the) (job|role|position|vacancy)|apply to (this|the) (job|role|position)|easy apply|quick apply|submit (your |an )?application|send (your |an )?(application|cv|resume)|start (your |an )?application|begin application|i'?m interested|bewerben|jetzt bewerben|postuler|candidatar(se)?|solliciteer)( now)?[!.›»→ ]*$/i
   for (const el of document.querySelectorAll('a, button, input[type=submit], input[type=button], [role=button]')) {
     const t = label(el)
-    if (t && t.length <= 60 && APPLY.test(t) && visible(el)) { found.push({ method: 'button', detail: t }); break }
+    if (t && t.length <= 60 && BUTTON.test(t) && visible(el)) { apply.push({ method: 'button', detail: t }); break }
   }
 
-  // 3. Email the company wants the CV sent to: a mailto link or an address written near apply / CV words.
-  const JOBS_BOX = /^(jobs?|careers?|recruit(ment|ing)?|hr|talent|people|hiring|cv|apply|applications?|vacanc(y|ies)|work|join)/i
-  const NEAR = /(apply|application|cv|resume|résumé|curriculum|send|submit|cover letter)/i
-  const NOT = /^(privacy|press|media|info@.*\\.(png|jpg)|no-?reply|dpo|gdpr|legal|abuse|support|sales|marketing)/i
+  // 3. Apply email: a mailto link or an address whose mailbox starts with an apply email word, or with one written next to it.
+  const NOT = /^(privacy|press|media|no-?reply|dpo|gdpr|legal|abuse|support|sales|marketing|billing|accounts?)@/i
   const emails = new Set()
+  const check = (addr, around) => { if (addr && !NOT.test(addr) && (MAILBOX.test(addr) || EMAIL.test(around))) emails.add(addr) }
   for (const a of document.querySelectorAll('a[href^="mailto:" i]')) {
     const addr = decodeURIComponent(a.getAttribute('href').slice(7).split('?')[0]).trim().toLowerCase()
-    if (!addr || NOT.test(addr)) continue
-    const around = ((a.closest('p, li, div, section') || a).innerText || '').slice(0, 600)
-    if (JOBS_BOX.test(addr) || NEAR.test(around)) emails.add(addr)
+    check(addr, ((a.closest('p, li, div, section') || a).innerText || '').slice(0, 600))
   }
   const text = document.body ? document.body.innerText : ''
-  for (const m of text.matchAll(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}/gi)) {
-    const addr = m[0].toLowerCase()
-    if (NOT.test(addr)) continue
-    const around = text.slice(Math.max(0, m.index - 250), m.index + addr.length + 100)
-    if (JOBS_BOX.test(addr) || NEAR.test(around)) emails.add(addr)
-  }
-  for (const e of emails) found.push({ method: 'email', detail: e })
-  return found
-})()`;
+  for (const m of text.matchAll(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}/gi)) check(m[0].toLowerCase(), text.slice(Math.max(0, m.index - 250), m.index + m[0].length + 100))
+  for (const e of emails) apply.push({ method: 'email', detail: e })
 
-/** Every apply method on the loaded page, frames included (embedded job boards). */
-async function findApply(frames: Frame[]): Promise<ApplyFound[]> {
-  const all: ApplyFound[] = [];
+  // 4. Job advert words and Google job data.
+  const advertWords = [...new Set([...text.matchAll(ADVERT)].map((m) => m[1].toLowerCase()))]
+  const jobPosting = [...document.querySelectorAll('script[type="application/ld+json"]')].some((s) => /"@type"\\s*:\\s*(\\[[^\\]]*)?"JobPosting"/.test(s.textContent || ''))
+  return { apply, advertWords, jobPosting, text: text.slice(0, 200000) }
+}`;
+
+async function scanFrames(frames: Frame[], s: VerifyStepSettings): Promise<FrameScan> {
+  const mailboxes = s.applyEmailWords.map((w) => w.trim().toLowerCase()).filter((w) => /^[a-z0-9._-]+$/.test(w)).map(escapeRe).join('|') || '(?!)';
+  const cfg = { button: phrasesRe(s.applyButtonWords), form: phrasesRe(s.applyFormWords), email: phrasesRe(s.applyEmailWords), advert: phrasesRe(s.jobAdvertWords), mailboxes };
+  const all: FrameScan = { apply: [], advertWords: [], jobPosting: false, text: '' };
   for (const f of frames) {
-    const res = (await f.evaluate(FIND_APPLY_JS).catch(() => [])) as ApplyFound[];
-    all.push(...res);
+    const r = (await f.evaluate(`(${SCAN_FN})(${JSON.stringify(cfg)})`).catch(() => null)) as FrameScan | null;
+    if (!r) continue;
+    all.apply.push(...r.apply);
+    all.advertWords.push(...r.advertWords);
+    all.jobPosting ||= r.jobPosting;
+    all.text += `\n${r.text}`;
   }
   const seen = new Set<string>();
-  return all.filter((a) => !seen.has(`${a.method}|${a.detail}`) && seen.add(`${a.method}|${a.detail}`));
+  all.apply = all.apply.filter((a) => !seen.has(`${a.method}|${a.detail}`) && seen.add(`${a.method}|${a.detail}`));
+  all.advertWords = [...new Set(all.advertWords)];
+  return all;
+}
+
+/** Job advert check: Google job data, or 2+ signals (advert words + job title + location). Returns the signals found. */
+function advertSignals(scan: FrameScan, lists: EntryLists): string[] {
+  const signals = [...scan.advertWords];
+  const title = lists.JOB_TITLE[0];
+  if (title && titleMatcher(title)(scan.text) >= 0) signals.push(`job title "${title}"`);
+  const place = lists.LOCATION[0]?.split(/[,;/()]/)[0]?.trim();
+  if (place && new RegExp(`(^|[^\\p{L}])${escapeRe(place)}($|[^\\p{L}])`, 'iu').test(scan.text)) signals.push(`location "${place}"`);
+  return signals;
 }
 
 const describe = (found: ApplyFound[]): string =>
@@ -86,35 +122,43 @@ const describe = (found: ApplyFound[]): string =>
     .filter(Boolean)
     .join(' · ');
 
-/** Keeps the job pages that are live and have a way to apply. Null if the run is stopped. */
-export async function verifyJobs(ctx: WorkflowContext, jobs: JobAdvert[]): Promise<JobAdvert[] | null> {
+/** Keeps the job pages that are live, are job adverts and have a way to apply. Null if the run is stopped. */
+export async function verifyJobs(ctx: WorkflowContext, jobs: JobAdvert[], lists: EntryLists): Promise<JobAdvert[] | null> {
+  const s = ctx.settings.verify ?? defaultVerifySettings();
   const kept: JobAdvert[] = [];
   const dropped: string[] = [];
+  const drop = async (job: JobAdvert, why: string, details = ''): Promise<void> => {
+    dropped.push(`${job.url} — ${why}`);
+    await ctx.log.add('data', `Dropped (${why}): ${job.title || job.url}`, `${job.url}${details ? `\n${details}` : ''}`);
+  };
   for (const job of jobs) {
     if (!(await ctx.checkpoint())) return null;
-    const name = job.title || job.url;
     try {
       const page = await ctx.page();
       const code = await navigate(page, job.url, VERIFY_TIMEOUT_MS);
       if (code >= 400) {
-        dropped.push(`${job.url} — not live (HTTP ${code})`);
-        await ctx.log.add('data', `Not live (HTTP ${code}): ${name}`, job.url);
+        await drop(job, `not live, HTTP ${code}`);
         continue;
       }
       await settle(page, ctx.signal);
       if (ctx.signal.aborted) return null;
-      const found = await findApply(page.frames());
-      if (!found.length) {
-        dropped.push(`${job.url} — no apply form, button or email`);
-        await ctx.log.add('data', `No way to apply: ${name}`, job.url);
+      const scan = await scanFrames(page.frames(), s);
+      const signals = advertSignals(scan, lists);
+      const isAdvert = scan.jobPosting || signals.length >= MIN_ADVERT_SIGNALS;
+      const why = `Job advert: ${scan.jobPosting ? 'Google job data' : ''}${scan.jobPosting && signals.length ? ', ' : ''}${signals.join(', ') || (scan.jobPosting ? '' : 'nothing found')}`;
+      if (!isAdvert) {
+        await drop(job, 'not a job advert', why);
+        continue;
+      }
+      if (!scan.apply.length) {
+        await drop(job, 'no apply form, button or email', why);
         continue;
       }
       kept.push(job);
-      await ctx.log.add('data', `Live, can apply: ${name} — ${job.company}`, `${job.url}\n${describe(found)}`);
+      await ctx.log.add('data', `Verified: ${job.title || job.url} — ${job.company}`, `${job.url}\n${why}\n${describe(scan.apply)}`);
     } catch (err) {
       if (ctx.signal.aborted) return null;
-      dropped.push(`${job.url} — not live (${errText(err)})`);
-      await ctx.log.add('data', `Not live (${errText(err)}): ${name}`, job.url);
+      await drop(job, `not live, ${errText(err)}`);
     }
   }
   if (dropped.length) await ctx.log.add('data', `Job verification: ${dropped.length} pages dropped`, dropped.join('\n'));
