@@ -106,7 +106,7 @@ export const defaultVerifySettings = (): VerifyStepSettings => ({
   applyEmailWords: [...DEFAULT_APPLY_EMAIL_WORDS],
   jobAdvertWords: [...DEFAULT_JOB_ADVERT_WORDS],
   // The cheapest ChatGPT model, web search off: the AI only reads the advert.
-  match: { prompt: VERIFY_JOB_MATCH_PROMPT_TEMPLATE, model: 'gpt-5-nano', webSearch: false },
+  match: { prompt: VERIFY_JOB_MATCH_PROMPT_TEMPLATE, model: 'gpt-6-luna', webSearch: false },
 })
 
 /** Labels of the lists, in the order shown in the settings. */

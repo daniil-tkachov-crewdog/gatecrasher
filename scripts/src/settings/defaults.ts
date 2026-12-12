@@ -73,7 +73,7 @@ export const ADMIN_DEFAULTS: { [K in AdminStep]: () => AdminSettings[K] } = {
     model: 'gemini-pro-latest',
     webSearch: true,
     // Web search off: the AI only reads the links it is given.
-    navigate: { prompt: WEBSITE_NAVIGATE_PROMPT_TEMPLATE, model: 'gpt-5-nano', webSearch: false },
+    navigate: { prompt: WEBSITE_NAVIGATE_PROMPT_TEMPLATE, model: 'gpt-6-luna', webSearch: false },
     maxSteps: 20,
     maxPageChars: 60_000,
     useSearchField: true,

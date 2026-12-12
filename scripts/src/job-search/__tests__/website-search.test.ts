@@ -36,7 +36,7 @@ describe('website search helpers', () => {
     expect(v.navigate.webSearch).toBe(false);
     expect(v.navigate.prompt).toContain('{PAGE}');
     expect(v.maxSteps).toBe(20);
-    expect(v.navigate.model).toBe('gpt-5-nano');
+    expect(v.navigate.model).toBe('gpt-6-luna');
     expect(v.useSearchField).toBe(true);
     expect(v.removalWords).toEqual(['privacy']);
   });

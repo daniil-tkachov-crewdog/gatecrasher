@@ -86,7 +86,7 @@ export const GEMINI_MODELS: string[] = ['gemini-pro-latest', 'gemini-flash-lates
 export const PROVIDER_DEFAULT_MODEL: Record<AiProvider, string> = { openai: 'gpt-5-mini', gemini: 'gemini-pro-latest' }
 
 /** Models offered in Admin → Workflow → Web search (OpenAI, support web search + JSON output). */
-export const WEB_SEARCH_MODELS: string[] = ['gpt-5', 'gpt-5-mini', 'gpt-5-nano', 'gpt-4.1', 'gpt-4.1-mini', 'gpt-4o', 'gpt-4o-mini', 'o3', 'o4-mini']
+export const WEB_SEARCH_MODELS: string[] = ['gpt-5', 'gpt-5-mini', 'gpt-6-luna', 'gpt-4.1', 'gpt-4.1-mini', 'gpt-4o', 'gpt-4o-mini', 'o3', 'o4-mini']
 
 /** Website scan: links whose path contains any of these words are removed (legal, log-in, account pages). */
 export const DEFAULT_LINK_REMOVAL_WORDS: string[] = [
