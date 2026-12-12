@@ -10,6 +10,7 @@ import {
   type AiPromptSettings,
   type JobBoard,
   type VerifyStepSettings,
+  type VerifyWordLists,
 } from '../../shared/contracts';
 import { ADMIN_DEFAULTS, CODE_WAIT_MAX, CODE_WAIT_MIN, MAX_PAGES_MAX, MAX_PAGES_MIN } from '../defaults';
 import { bool, flags, int, obj, str, text, words } from './values';
@@ -93,7 +94,16 @@ const CLEANERS: { [K in AdminStep]: (v: unknown, d: AdminSettings[K]) => AdminSe
   },
   verify: (v, d) => {
     const s = obj(v);
-    return Object.fromEntries(VERIFY_WORD_LISTS.map(({ key }) => [key, words(s[key], d[key])])) as unknown as VerifyStepSettings;
+    const lists = Object.fromEntries(VERIFY_WORD_LISTS.map(({ key }) => [key, words(s[key], d[key])])) as unknown as VerifyWordLists;
+    // Missing (settings saved before this AI call existed): the default (cheapest ChatGPT model, web search off).
+    const m = obj(s.match);
+    const a = aiPrompt(m, d.match);
+    const match: VerifyStepSettings['match'] = {
+      ...a,
+      model: typeof m.model === 'string' ? a.model : d.match.model,
+      webSearch: typeof m.webSearch === 'boolean' || m.webSearch === null ? (m.webSearch as boolean | null) : d.match.webSearch,
+    };
+    return { ...lists, match };
   },
   dbSearch: (v, d) => {
     const s = obj(v);

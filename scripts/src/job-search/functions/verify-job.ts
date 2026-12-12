@@ -3,18 +3,39 @@
 // 1. it loads with no error (HTTP status below 400),
 // 2. it is a job advert: Google job data (schema.org JobPosting), or 2+ signals from the job advert words plus the job
 //    title and location of the run, and
-// 3. it has a way to apply: an apply form, an Apply button / link, or an email address the company wants the CV sent to.
-// The keyword lists come from Admin → Workflow → Job verification settings. The page and every frame in it (embedded
-// job boards) are checked. No AI.
+// 3. it has a way to apply: an apply form, an Apply button / link, or an email address the company wants the CV sent to,
+// 4. it is for the job searched: one AI call reads the advert (synonyms count: "Frontend Engineer" = "Front-end developer").
+// The keyword lists and the AI prompt come from Admin → Workflow → Job verification settings. The page and every frame
+// in it (embedded job boards) are checked.
 import type { Frame } from 'playwright-core';
 import type { JobAdvert, WorkflowContext } from '../../pipeline/types';
 import { defaultVerifySettings, type VerifyStepSettings } from '../../shared/contracts';
+import { fillTemplate } from '../../shared/template';
+import type { JsonFormat } from '../../shared/ai';
 import { isPageTimeout, PAGE_LOAD_MS, PAGE_READ_MS, recoverPage, withTimeout } from '../../shared/page-timeouts';
 import { navigate, settle } from './browser-page';
 import type { EntryLists } from './entry-data';
-import { errText, titleMatcher, titleMatchesRole } from './page-utils';
+import { aiLabel, errText, extractJson, stepAi, titleMatcher } from './page-utils';
 
 const VERIFY_TIMEOUT_MS = PAGE_LOAD_MS;
+/** Most characters of the advert page sent to the job match AI call. */
+const MATCH_PAGE_CHARS = 12_000;
+
+const MATCH_FORMAT: JsonFormat = {
+  name: 'job_match',
+  schema: {
+    type: 'object',
+    additionalProperties: false,
+    required: ['match', 'reason'],
+    properties: { match: { type: 'boolean' }, reason: { type: 'string' } },
+  },
+};
+
+/** The AI answer: unreadable → match (the job is kept rather than lost). */
+export function parseMatch(output: string): { match: boolean; reason: string } {
+  const d = (extractJson(output) ?? {}) as { match?: unknown; reason?: unknown };
+  return { match: d.match !== false, reason: typeof d.reason === 'string' ? d.reason : '' };
+}
 const MIN_ADVERT_SIGNALS = 2;
 
 export type ApplyMethod = 'form' | 'button' | 'email';
@@ -180,11 +201,35 @@ export async function verifyJobs(ctx: WorkflowContext, jobs: JobAdvert[], lists:
         await drop(job, 'no apply form, button or email', why);
         continue;
       }
-      // The advert must be for the job searched: its own title has the role of one of the job titles (script check).
+      // The advert must be for the job searched: the AI reads it (no job title searched → no call).
       const advertTitle = scan.title || job.title;
-      if (!titleMatchesRole(lists.JOB_TITLE, advertTitle)) {
-        await drop(job, 'not the job searched', `Advert title: "${advertTitle || '(none)'}" — searched: ${lists.JOB_TITLE.join(', ')}`);
-        continue;
+      if (lists.JOB_TITLE.length) {
+        const ai = s.match ?? defaultVerifySettings().match;
+        const any = (l: string[]): string => l.join(', ') || 'any';
+        const prompt = fillTemplate(ai.prompt, {
+          JOB_TITLE: any(lists.JOB_TITLE),
+          LOCATION: any(lists.LOCATION),
+          SENIORITY: any(lists.SENIORITY),
+          JOB_TYPE: any(lists.JOB_TYPE),
+          SECTOR: any(lists.SECTOR),
+          PAGE_URL: job.url,
+          ADVERT_TITLE: advertTitle || '(none)',
+          PAGE: scan.text.replace(/\s+/g, ' ').trim().slice(0, MATCH_PAGE_CHARS) || '(empty page)',
+        });
+        try {
+          const res = await ctx.ai(prompt, { format: MATCH_FORMAT, ...stepAi(ai) });
+          const m = parseMatch(res.output);
+          const details = `Advert title: "${advertTitle || '(none)'}" — searched: ${lists.JOB_TITLE.join(', ')}\nAI (${aiLabel(res)}): ${m.reason || '—'}`;
+          if (!m.match) {
+            await drop(job, 'not the job searched', details);
+            continue;
+          }
+          await ctx.log.add('ai', `Job match: ${advertTitle || job.url}`, details);
+        } catch (err) {
+          if (ctx.signal.aborted) return null;
+          // AI call failed: the job is kept rather than lost.
+          await ctx.log.add('data', `Job match AI call failed, job kept: ${advertTitle || job.url}`, errText(err));
+        }
       }
       // Job board adverts: the employer comes from the page's job data when it has one.
       const withTitle = scan.title ? { ...job, title: scan.title } : job;

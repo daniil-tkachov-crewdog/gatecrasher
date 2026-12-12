@@ -1,7 +1,7 @@
 // Admin workflow step pop-up panels: Entry fields, Web search, Job verification settings and Scripts (view, edit, approve, save).
 import { useEffect, useState } from 'react';
 import { Button, EmptyState, Modal } from '@gatecrasher/design';
-import { VERIFY_WORD_LISTS, WEB_SEARCH_PROMPT_PLACEHOLDERS, WEBSITE_NAVIGATE_PROMPT_PLACEHOLDERS, type VerifyStepSettings, type WebSearchStepSettings } from '@gatecrasher/scripts/contracts';
+import { VERIFY_JOB_MATCH_PROMPT_PLACEHOLDERS, VERIFY_WORD_LISTS, WEB_SEARCH_PROMPT_PLACEHOLDERS, WEBSITE_NAVIGATE_PROMPT_PLACEHOLDERS, type VerifyStepSettings, type VerifyWordLists, type WebSearchStepSettings } from '@gatecrasher/scripts/contracts';
 import { ModelSelect } from '../settings/components/common';
 import { adminApi, type StepScript } from './adminApi';
 import { AiPromptFields, BoardsEditor, Loading, NumberField, Placeholders, PromptArea, SaveRow, Section, Tick, WordsArea, boardUrlOk, useAiModels, useStep } from './StepForms';
@@ -121,32 +121,33 @@ export function WebSearchSettings() {
   );
 }
 
-const toLines = (v: VerifyStepSettings): Record<keyof VerifyStepSettings, string> =>
-  Object.fromEntries(VERIFY_WORD_LISTS.map(({ key }) => [key, v[key].join('\n')])) as Record<keyof VerifyStepSettings, string>;
-const fromLines = (t: Record<keyof VerifyStepSettings, string>): VerifyStepSettings =>
-  Object.fromEntries(VERIFY_WORD_LISTS.map(({ key }) => [key, [...new Set(t[key].split(/[\n,]/).map((w) => w.trim().toLowerCase()).filter(Boolean))]])) as unknown as VerifyStepSettings;
+const toLines = (v: VerifyStepSettings): Record<keyof VerifyWordLists, string> =>
+  Object.fromEntries(VERIFY_WORD_LISTS.map(({ key }) => [key, v[key].join('\n')])) as Record<keyof VerifyWordLists, string>;
+const fromLines = (t: Record<keyof VerifyWordLists, string>): VerifyWordLists =>
+  Object.fromEntries(VERIFY_WORD_LISTS.map(({ key }) => [key, [...new Set(t[key].split(/[\n,]/).map((w) => w.trim().toLowerCase()).filter(Boolean))]])) as unknown as VerifyWordLists;
 
-/** Job verification step (both branches): the keyword lists the script looks for on each page. */
+/** Job verification step (both branches): the keyword lists the script looks for on each page, and the job match AI call. */
 export function VerifySettings() {
-  const [text, setText] = useState<Record<keyof VerifyStepSettings, string> | null>(null);
+  const [text, setText] = useState<Record<keyof VerifyWordLists, string> | null>(null);
+  const [match, setMatch] = useState<VerifyStepSettings['match'] | null>(null);
   const [saved, setSaved] = useState<VerifyStepSettings | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const ai = useAiModels();
+  const load = (v: VerifyStepSettings) => { setSaved(v); setText(toLines(v)); setMatch(v.match); };
 
   useEffect(() => {
-    adminApi.stepSettings<VerifyStepSettings>('verify').then((v) => { setSaved(v); setText(toLines(v)); }, (e) => setError(errText(e)));
+    adminApi.stepSettings<VerifyStepSettings>('verify').then(load, (e) => setError(errText(e)));
   }, []);
 
-  if (!text || !saved) return error ? <p className="gc-alert gc-alert--danger">{error}</p> : <EmptyState>Loading…</EmptyState>;
-  const next = fromLines(text);
+  if (!text || !saved || !match) return error ? <p className="gc-alert gc-alert--danger">{error}</p> : <EmptyState>Loading…</EmptyState>;
+  const next: VerifyStepSettings = { ...fromLines(text), match };
   const dirty = JSON.stringify(next) !== JSON.stringify(saved);
   const save = async () => {
     setBusy(true);
     setError(null);
     try {
-      const v = await adminApi.saveStepSettings('verify', next);
-      setSaved(v);
-      setText(toLines(v));
+      load(await adminApi.saveStepSettings('verify', next));
     } catch (e) {
       setError(errText(e));
     } finally {
@@ -158,7 +159,7 @@ export function VerifySettings() {
     <div className="gc-stack">
       <p className="gc-muted" style={{ margin: 0 }}>
         Used by both Job verification steps (Web search and Database search), in every user's workflow. One word or phrase per line, any letter case.
-        A page is kept when it loads, is a job advert and has an apply form, Apply button or apply email. The job title and location of the run are looked for too.
+        A page is kept when it loads, is a job advert, has an apply form, Apply button or apply email, and the AI says it is the job searched. The job title and location of the run are looked for too.
         Then the jobs to apply to are chosen by the user's Dashboard "Which jobs to apply to" option.
       </p>
       {VERIFY_WORD_LISTS.map(({ key, label, hint }) => (
@@ -168,10 +169,19 @@ export function VerifySettings() {
           <textarea className="admin-code__text admin-prompt" value={text[key]} onChange={(e) => setText({ ...text, [key]: e.target.value })} spellCheck={false} rows={10} />
         </div>
       ))}
+      <AiPromptFields
+        title="AI prompt: is it the job searched?"
+        intro="Sent once for every page that passed the checks above (loads, is a job advert, has a way to apply): the advert's title and text. The AI answers whether it is the job searched, synonyms included. Not sent when no job title is searched. Web search is best left off: the AI only reads the advert."
+        value={match}
+        onChange={setMatch}
+        placeholders={VERIFY_JOB_MATCH_PROMPT_PLACEHOLDERS}
+        models={ai.models}
+        defaultModel={ai.defaultModel}
+      />
       {error && <p className="gc-alert gc-alert--danger">{error}</p>}
       <div className="gc-row">
         <Button variant="primary" onClick={() => void save()} disabled={!dirty || busy}>{busy ? 'Saving…' : 'Save'}</Button>
-        {dirty && <Button onClick={() => setText(toLines(saved))}>Cancel</Button>}
+        {dirty && <Button onClick={() => load(saved)}>Cancel</Button>}
       </div>
     </div>
   );
