@@ -64,7 +64,7 @@ export const DEFAULTS: SettingsSections = {
 
 /** Default value of each admin step setting (fresh objects every call). */
 export const ADMIN_DEFAULTS: { [K in AdminStep]: () => AdminSettings[K] } = {
-  ai: () => ({ model: 'gpt-5-mini', webSearch: true }),
+  ai: () => ({ model: 'gpt-6-luna', webSearch: true }),
   entry: () => allOn(ENTRY_FIELD_OPTIONS),
   webSearch: () => ({
     companiesPrompt: WEB_SEARCH_COMPANIES_PROMPT_TEMPLATE,

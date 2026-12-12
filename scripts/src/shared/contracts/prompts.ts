@@ -83,10 +83,10 @@ export function providerOf(model: string): AiProvider {
 export const GEMINI_MODELS: string[] = ['gemini-pro-latest', 'gemini-flash-latest', 'gemini-flash-lite-latest']
 
 /** Model picked when the admin switches an AI call to each company. */
-export const PROVIDER_DEFAULT_MODEL: Record<AiProvider, string> = { openai: 'gpt-5-mini', gemini: 'gemini-pro-latest' }
+export const PROVIDER_DEFAULT_MODEL: Record<AiProvider, string> = { openai: 'gpt-6-luna', gemini: 'gemini-pro-latest' }
 
 /** Models offered in Admin → Workflow → Web search (OpenAI, support web search + JSON output). */
-export const WEB_SEARCH_MODELS: string[] = ['gpt-5', 'gpt-5-mini', 'gpt-6-luna', 'gpt-4.1', 'gpt-4.1-mini', 'gpt-4o', 'gpt-4o-mini', 'o3', 'o4-mini']
+export const WEB_SEARCH_MODELS: string[] = ['gpt-6-luna', 'gpt-6.1-terra', 'gpt-6.2-sol', 'gpt-4.1', 'gpt-4.1-mini', 'gpt-4o', 'gpt-4o-mini']
 
 /** Website scan: links whose path contains any of these words are removed (legal, log-in, account pages). */
 export const DEFAULT_LINK_REMOVAL_WORDS: string[] = [

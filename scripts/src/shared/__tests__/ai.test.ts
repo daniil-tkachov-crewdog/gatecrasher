@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { askAi, extractJson } from '../ai';
 import { providerOf } from '../contracts';
 
-const creds = { apiKey: 'sk-openai', geminiKey: 'g-key', model: 'gpt-5-mini', webSearch: false };
+const creds = { apiKey: 'sk-openai', geminiKey: 'g-key', model: 'gpt-6-luna', webSearch: false };
 const format = { name: 'x', schema: { type: 'object', properties: { a: { type: 'string' } } } };
 
 function mockFetch(body: unknown) {
@@ -17,7 +17,7 @@ describe('AI providers', () => {
   it('tells Gemini models from OpenAI models', () => {
     expect(providerOf('gemini-pro-latest')).toBe('gemini');
     expect(providerOf('models/gemini-2.5-flash')).toBe('gemini');
-    expect(providerOf('gpt-5-mini')).toBe('openai');
+    expect(providerOf('gpt-6-luna')).toBe('openai');
   });
 
   it('pulls the JSON object out of a fenced answer', () => {
