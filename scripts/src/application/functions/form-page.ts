@@ -33,12 +33,14 @@ const PAGE_TEXT_CHARS = 5_000;
 const FULL_TEXT_CHARS = 40_000;
 const MAX_FIELDS_PER_FRAME = 200;
 const MAX_LINKS_PER_FRAME = 60;
+/** Most options listed per open custom dropdown (the selected one is always listed). */
+const MAX_OPTIONS_PER_LIST = 30;
 const ACTION_TIMEOUT_MS = PAGE_CALL_MS;
 /** Bounds one small call on an element (the page not answering = PageTimeoutError). */
 const call = <T>(p: Promise<T>, what = 'Page action'): Promise<T> => withTimeout(p, ACTION_TIMEOUT_MS + 1_000, what);
 
 // Runs in a frame: marks and describes form controls first, then buttons and links. Arg: [first id number, limits].
-const READ_FIELDS_JS = `([start, maxFields, maxLinks]) => {
+const READ_FIELDS_JS = `([start, maxFields, maxLinks, maxOptions]) => {
   let n = start
   // Every element matching sel, inside open shadow roots too (SmartRecruiters, Workday and other web-component forms).
   const deepAll = (sel) => {
@@ -88,6 +90,9 @@ const READ_FIELDS_JS = `([start, maxFields, maxLinks]) => {
     out.push({ id, kind, label, details: d.filter(Boolean).join(', ') })
   }
   const CONTROLS = 'input, textarea, select, [contenteditable="true"], [role=combobox], [role=radio], [role=checkbox], [role=switch], [role=option], [role=listbox], [role=textbox]'
+  // An open dropdown (e.g. ~240 countries) must not push the other fields and the Submit button out of the list.
+  const optionsShown = new Map()
+  const hidden = new Map()
   for (const el of deepAll(CONTROLS)) {
     if (out.length >= maxFields) break
     const tag = el.tagName.toLowerCase()
@@ -98,6 +103,13 @@ const READ_FIELDS_JS = `([start, maxFields, maxLinks]) => {
     const lab = box ? labelFor(el) : null
     if (!file && !vis(el) && !(lab && vis(lab))) continue
     const role = el.getAttribute('role')
+    if (role === 'option') {
+      const list = el.closest('[role=listbox]') || el.parentElement
+      const shown = optionsShown.get(list) || 0
+      const picked = el.getAttribute('aria-selected') === 'true' || el.getAttribute('aria-checked') === 'true'
+      if (shown >= maxOptions && !picked) { hidden.set(list, (hidden.get(list) || 0) + 1); continue }
+      optionsShown.set(list, shown + 1)
+    }
     const kind = tag === 'select' ? 'select' : tag === 'textarea' ? 'textarea' : tag === 'input' ? (type || 'text') : role || 'textbox'
     const d = []
     if (el.required || el.getAttribute('aria-required') === 'true') d.push('required')
@@ -121,13 +133,19 @@ const READ_FIELDS_JS = `([start, maxFields, maxLinks]) => {
     const label = role === 'option' ? txt(el.innerText || el.getAttribute('aria-label')).slice(0, 150) : labelOf(el)
     add(el, kind, label, d)
   }
+  if (hidden.size) {
+    const more = [...hidden.values()].reduce((a, b) => a + b, 0)
+    out.push({ id: '-', kind: 'note', label: more + ' more options of an open dropdown not listed', details: 'type the wanted value into the dropdown field (fill) to filter its list, or use "select" with the option text' })
+  }
+  // Buttons that move the application forward are always listed, even when the field limit is reached.
+  const FORWARD = /\b(submit|apply|next|continue|review|send|finish|complete|proceed)\b/i
   let links = 0
   for (const el of deepAll('button, a[href], [role=button], [role=link], [role=tab], [role=menuitem], input[type=submit], input[type=button]')) {
-    if (out.length >= maxFields) break
     if (el.hasAttribute('data-gc-id') || !vis(el)) continue
     const tag = el.tagName.toLowerCase()
     const label = txt(el.innerText || el.value || el.getAttribute('aria-label') || el.title || (el.querySelector('img') || {}).alt).slice(0, 120)
     if (!label) continue
+    if (out.length >= maxFields && !(FORWARD.test(label) || (el.getAttribute('type') || '').toLowerCase() === 'submit')) continue
     const isLink = tag === 'a' || el.getAttribute('role') === 'link'
     if (isLink && ++links > maxLinks) continue
     const d = []
@@ -194,7 +212,7 @@ export async function readFormPage(page: Page): Promise<FormPage> {
   let next = 0;
   for (const frame of pageFrames(page)) {
     if (end - Date.now() < 500) break;
-    const r = (await withTimeout(frame.evaluate(`(${READ_FIELDS_JS})([${next}, ${MAX_FIELDS_PER_FRAME}, ${MAX_LINKS_PER_FRAME}])`), left(), 'Read a frame').catch(() => null)) as {
+    const r = (await withTimeout(frame.evaluate(`(${READ_FIELDS_JS})([${next}, ${MAX_FIELDS_PER_FRAME}, ${MAX_LINKS_PER_FRAME}, ${MAX_OPTIONS_PER_LIST}])`), left(), 'Read a frame').catch(() => null)) as {
       fields: FormField[];
       next: number;
     } | null;

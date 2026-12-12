@@ -51,6 +51,31 @@ HARD RULES OF THE APP (override everything above):
 - A dropdown or a field that suggests values while typing (location, country, school...): "select" with the option text
   as it appears; the app opens the list and picks it. If an earlier try said "Option ... not found; the options are",
   answer with one of those options exactly.`;
+
+/**
+ * Phone number rule for the form AI: the candidate's number in national and international form, so a form with a
+ * country code picker gets the number without its leading 0 (UK 07555 872910 → +44 / 7555872910). '' when no phone.
+ */
+export function phoneRule(phone: string): string {
+  const raw = phone.trim();
+  const digits = raw.replace(/[^\d+]/g, '');
+  if (!digits) return '';
+  let intl = '';
+  if (digits.startsWith('+')) intl = digits;
+  else if (digits.startsWith('00')) intl = `+${digits.slice(2)}`;
+  else if (/^0\d{10}$/.test(digits)) intl = `+44${digits.slice(1)}`; // UK national number
+  const m = /^\+(44|1|\d{2,3})(\d{6,})$/.exec(intl);
+  const lines = [
+    '',
+    '- Phone fields:',
+    intl ? `  the candidate's number is ${intl} in international form${m ? ` (country code +${m[1]}, number without it: ${m[2]})` : ''}.` : `  the candidate's number is ${raw}.`,
+    '  When the phone field has its own country / dial code picker, set the picker to that country and fill the number',
+    `  WITHOUT the country code and without a leading 0${m ? ` (${m[2]})` : ''}. When there is one phone field only, fill the full`,
+    `  international form${intl ? ` (${intl})` : ''}. If the page says the number is invalid or too long, fix it this way.`,
+  ];
+  return lines.join('\n');
+}
+
 const MAX_HISTORY_LINES = 60;
 const MAX_DESCRIPTION_CHARS = 12_000;
 
@@ -205,6 +230,7 @@ export async function applyToJob(ctx: WorkflowContext, job: JobAdvert, cv: CvFil
     const page: Page = await ctx.page();
     const candidate = loadCandidateProfile(ctx.settings.cvProfile, ctx.settings.cv.candidateFields).json;
     const personal = personalInfoJson(ctx);
+    const phoneHint = phoneRule(ctx.settings.cvProfile?.phone ?? '');
     const description = (cv.jobDescription || '').slice(0, MAX_DESCRIPTION_CHARS);
     const history: string[] = [];
     const remember = (line: string) => {
@@ -314,7 +340,8 @@ export async function applyToJob(ctx: WorkflowContext, job: JobAdvert, cv: CvFil
         formRules.systemNote +
         boardNote +
         (account?.note ?? '') +
-        SCRIPT_SUBMIT_RULES;
+        SCRIPT_SUBMIT_RULES +
+        phoneHint;
       if (deep) {
         const blockers = formBlockers(form.fields);
         prompt += fillTemplate(formRules.deepReadNote, {
