@@ -14,6 +14,8 @@ const CONFIRMATION_TEXT: RegExp[] = [
   /\bsuccessfully (applied|submitted)\b/i,
   /\byou('ve| have) (successfully )?applied\b/i,
   /\bthanks? for (applying|your application)\b/i,
+  /\bwe('ve| have) got your (application|cv|resume|submission)\b/i,
+  /\byou're all set\b[^\n]{0,60}\b(application|applied)\b/i,
 ];
 
 /** URL paths a website moves to once it has received an application. */
@@ -28,8 +30,10 @@ export interface Confirmation {
 /** The confirmation texts in a page text. */
 export function confirmationTexts(text: string): string[] {
   const out: string[] = [];
+  // Curly apostrophes (we’ve, you’re) count as straight ones.
+  const plain = text.replace(/[\u2018\u2019\u02BC]/g, "'");
   for (const re of CONFIRMATION_TEXT) {
-    const m = text.match(re);
+    const m = plain.match(re);
     if (m) out.push(m[0].replace(/\s+/g, ' ').trim());
   }
   return out;

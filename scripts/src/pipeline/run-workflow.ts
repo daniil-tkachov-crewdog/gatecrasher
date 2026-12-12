@@ -12,6 +12,7 @@ import { JOB_SOURCE_OPTIONS, jobSourceWords, searchProcessLabel, type SearchCrit
 import { describeValues } from '../shared/template';
 import { generateCv } from '../cv/functions/generate-cv';
 import { applyToJob } from '../application/functions/apply-to-job';
+import { appliedKey, appliedUrls, recordApplied, sameJobKey } from '../application/functions/applied-store';
 import { purgeExpiredCvs } from '../cv/functions/purge-cvs';
 import { getEntryData, type EntryLists, type EntryValues } from '../job-search/functions/entry-data';
 import { identifyJobSources } from '../job-search/functions/identify-job-sources';
@@ -130,11 +131,34 @@ async function chooseJobs(ctx: WorkflowContext, jobs: JobAdvert[], report: Repor
 /** CV Generation + Application stages, one job advert at a time. Returns a summary, or null if stopped. */
 async function runJobs(ctx: WorkflowContext, jobs: JobAdvert[], report: ReportBuilder): Promise<string | null> {
   await purgeExpiredCvs(ctx.db, ctx.userId).catch(() => undefined);
-  const count = { noCv: 0, submitted: 0, unsuccessful: 0, help: 0 };
+  const count = { noCv: 0, submitted: 0, unsuccessful: 0, help: 0, skipped: 0 };
+  // Adverts already applied to in an earlier run are skipped (the user's own log of successful applications).
+  let applied = new Set<string>();
+  try {
+    applied = await appliedUrls(ctx.db, ctx.userId, jobs.map((j) => j.url));
+  } catch (err) {
+    await ctx.log.add('error', 'Could not read the earlier successful applications: no advert is skipped', errText(err));
+  }
+  /** Same company + job title seen in this run (the same job posted twice, e.g. hybrid and remote). */
+  const seenJobs = new Map<string, string>();
   for (const [i, job] of jobs.entries()) {
     if (!(await ctx.checkpoint())) return null;
     const isLast = i === jobs.length - 1;
     await ctx.log.add('system', `Job ${i + 1}/${jobs.length}: ${job.company}${job.title ? ` — ${job.title}` : ''}`, job.url);
+    if (applied.has(appliedKey(job.url))) {
+      count.skipped++;
+      report.result(job.url, 'not-processed', 'Already applied in an earlier run');
+      await ctx.log.add('data', `Skipped: already applied in an earlier run — ${job.company}`, job.url);
+      continue;
+    }
+    const twin = job.title ? seenJobs.get(sameJobKey(job)) : undefined;
+    if (twin) {
+      count.skipped++;
+      report.result(job.url, 'not-processed', `Same job as ${twin} (same company and job title)`);
+      await ctx.log.add('data', `Skipped: same job posted twice — ${job.company}${job.title ? ` — ${job.title}` : ''}`, `${job.url}\nSame as: ${twin}`);
+      continue;
+    }
+    if (job.title) seenJobs.set(sameJobKey(job), job.url);
     const cv = await generateCv(ctx, job, { isLast });
     if (ctx.signal.aborted) return null;
     if (!cv) {
@@ -143,11 +167,18 @@ async function runJobs(ctx: WorkflowContext, jobs: JobAdvert[], report: ReportBu
       await ctx.log.add('error', `Application skipped: no CV — ${job.company}`, job.url);
       continue;
     }
-    const applied = await applyToJob(ctx, job, cv, { isLast });
-    if (!applied || ctx.signal.aborted) return null;
-    report.result(job.url, applied.status, applied.reason);
-    if (applied.status === 'submitted') count.submitted++;
-    else if (applied.status === 'unsuccessful') count.unsuccessful++;
+    const result = await applyToJob(ctx, job, cv, { isLast });
+    if (!result || ctx.signal.aborted) return null;
+    report.result(job.url, result.status, result.reason);
+    if (result.status === 'submitted') {
+      count.submitted++;
+      try {
+        await recordApplied(ctx.db, ctx.userId, job, result.reason);
+      } catch (err) {
+        await ctx.log.add('error', `Could not save the successful application — ${job.company}`, `${job.url}\n${errText(err)}`);
+      }
+    }
+    else if (result.status === 'unsuccessful') count.unsuccessful++;
     else count.help++;
   }
   return [
@@ -155,6 +186,7 @@ async function runJobs(ctx: WorkflowContext, jobs: JobAdvert[], report: ReportBu
     count.unsuccessful ? `${count.unsuccessful} unsuccessful` : '',
     count.help ? `${count.help} need your action` : '',
     count.noCv ? `${count.noCv} without a CV` : '',
+    count.skipped ? `${count.skipped} skipped (already applied or the same job twice)` : '',
   ]
     .filter(Boolean)
     .join(', ');

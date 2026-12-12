@@ -14,3 +14,18 @@ describe('phoneRule', () => {
     expect(phoneRule('')).toBe('');
   });
 });
+
+import { confirmationTexts } from '../functions/confirmation';
+import { appliedKey, sameJobKey } from '../functions/applied-store';
+
+describe('confirmation and applied-store', () => {
+  it('reads Ashby "You’re all set - we’ve got your application" as a confirmation', () => {
+    expect(confirmationTexts('Success\nYou’re all set - we’ve got your application. We’ll take a look.').length).toBeGreaterThan(0);
+  });
+  it('keys adverts without #fragment or trailing slash', () => {
+    expect(appliedKey('https://a.com/jobs/1/#apply')).toBe('https://a.com/jobs/1');
+  });
+  it('treats the same company and title as the same job', () => {
+    expect(sameJobKey({ company: 'Trading 212', title: 'Senior Frontend Engineer' })).toBe(sameJobKey({ company: 'trading 212', title: 'Senior  Frontend Engineer ' }));
+  });
+});
