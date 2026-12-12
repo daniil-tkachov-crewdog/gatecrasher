@@ -9,6 +9,7 @@ import {
   JOB_TYPE_OPTIONS,
   PROMPT_PLACEHOLDERS,
   SENIORITY_OPTIONS,
+  GEMINI_MODELS,
   WEB_SEARCH_MODELS,
   type AccountStepSettings,
   type AdminAiSettings,
@@ -52,7 +53,7 @@ export function useStep<T>(step: string) {
 
 /** Models from the last AI key check (Admin → Settings) and the admin default model. */
 export function useAiModels() {
-  const [models, setModels] = useState<string[]>(WEB_SEARCH_MODELS);
+  const [models, setModels] = useState<string[]>([...WEB_SEARCH_MODELS, ...GEMINI_MODELS]);
   const [defaultModel, setDefaultModel] = useState('');
   useEffect(() => {
     adminApi.ai().then((a) => setModels(a.models), () => undefined);

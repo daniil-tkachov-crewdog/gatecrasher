@@ -80,11 +80,11 @@ export function WebSearchSettings() {
 
   return (
     <div className="gc-stack">
-      {prompt('companiesPrompt', 'AI prompt: find companies', '"Where to look" = Companies. Sent once per run. Asks the AI for the companies, with their websites, most likely to hire the candidate.')}
+      {prompt('companiesPrompt', 'AI prompt: find companies', '"Where to look" = Companies. Sent once per run. Asks the AI for the companies, with their websites, hiring for this job now.')}
       {prompt('agenciesPrompt', 'AI prompt: find recruitment agencies', '"Where to look" = Recruitment agencies. Sent once per run. Asks the AI for the agencies, with their websites, that recruit for this kind of job.')}
       <ModelSelect value={value.model} onChange={(model) => set({ model })} models={ai.models} defaultModel={ai.defaultModel} />
       <ul className="admin-ticks">
-        <Tick label="Web search" hint="lets ChatGPT search the web for these calls" checked={value.webSearch} onChange={(webSearch) => set({ webSearch })} />
+        <Tick label="Web search" hint="lets the AI search the web for these calls (Gemini searches Google)" checked={value.webSearch} onChange={(webSearch) => set({ webSearch })} />
       </ul>
 
       <AiPromptFields

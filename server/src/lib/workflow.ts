@@ -67,9 +67,9 @@ function setStatus(r: UserRun, next: WorkflowStatus): void {
 }
 
 /** AI credentials of every workflow AI call: the server key and the admin default model / web search. */
-export async function aiCredentials(db: SupabaseClient): Promise<{ apiKey: string; model: string; webSearch: boolean }> {
+export async function aiCredentials(db: SupabaseClient): Promise<{ apiKey: string; geminiKey: string; model: string; webSearch: boolean }> {
   const { ai } = await adminSettings(db);
-  return { apiKey: config.aiApiKey, model: ai.model, webSearch: ai.webSearch };
+  return { apiKey: config.aiApiKey, geminiKey: config.geminiApiKey, model: ai.model, webSearch: ai.webSearch };
 }
 
 async function loadSettings(db: SupabaseClient, userId: string): Promise<{ settings: WorkflowSettingsData; ai: { model: string; webSearch: boolean } }> {
@@ -199,7 +199,7 @@ async function run(db: SupabaseClient, userId: string, r: UserRun, criteria: Sea
   let summary: string | null = null;
   try {
     const { settings, ai } = await loadSettings(db, userId);
-    const creds = { apiKey: config.aiApiKey, model: ai.model, webSearch: ai.webSearch };
+    const creds = { apiKey: config.aiApiKey, geminiKey: config.geminiApiKey, model: ai.model, webSearch: ai.webSearch };
     const ctx: WorkflowContext = {
       userId,
       db,

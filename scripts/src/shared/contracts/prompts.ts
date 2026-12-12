@@ -1,15 +1,21 @@
 // Default AI prompts for workflow steps. {X} placeholders are filled in by the app. Admins edit them in Admin → Workflow.
 /** Admin → Workflow → Web search: finds the companies and their websites. Answer forced to {"companies": [{name, domain}]}. */
-export const WEB_SEARCH_COMPANIES_PROMPT_TEMPLATE = `Find {COMPANY_COUNT} real companies, each with its own website, that are most likely to hire a candidate for this job:
+export const WEB_SEARCH_COMPANIES_PROMPT_TEMPLATE = `Use Google Search to find up to {COMPANY_COUNT} real companies that are hiring right now for this job:
 - Job title: {JOB_TITLE}
 - Location: {LOCATION}
 - Seniority level: {SENIORITY}
 - Job type: {JOB_TYPE}
 - Business sector: {SECTOR}
-Prefer companies that are actively hiring for this role in this location now.
-For each company give its name and its main website domain.
+How to search:
+- Search Google for current openings for this job title (or a very close title) in this location, for example:
+  "{JOB_TITLE}" jobs {LOCATION}, "{JOB_TITLE}" careers {LOCATION}, "{JOB_TITLE}" "we are hiring" {LOCATION}.
+- For each opening you find, take the company that employs the person (the hiring company itself).
+- Keep a company only when Google shows it has an opening for this job now (posted in the last 30 days, still open),
+  ideally on the company's own careers page.
+- Any size of company counts. Never add a company just because it is well known or big; add it only when it has
+  this opening now.
 Rules:
-- Exactly {COMPANY_COUNT} companies, no duplicates.
+- Up to {COMPANY_COUNT} companies, no duplicates. Fewer is better than guessing.
 - Only direct employers. No recruitment or staffing agencies, no job boards, no "Confidential" or unnamed companies.
 - "domain" is the company's own real website domain only (plain ASCII, no https://, no path, e.g. company.com).
 Return only JSON, no other text, no citations:
@@ -65,6 +71,19 @@ export const DEFAULT_SEARCH_FIELD_WORDS = ['job', 'jobs', 'role', 'roles', 'posi
 
 /** Words that mark the location field of a job search form. */
 export const DEFAULT_LOCATION_FIELD_WORDS = ['location', 'where', 'city', 'town', 'postcode', 'zip', 'country', 'region', 'office']
+
+export type AiProvider = 'openai' | 'gemini'
+
+/** Which company runs a model: names starting with "gemini" are Google's (GEMINI_API_KEY), everything else OpenAI's. */
+export function providerOf(model: string): AiProvider {
+  return /^(models\/)?gemini/i.test(model.trim()) ? 'gemini' : 'openai'
+}
+
+/** Gemini models offered before the Gemini key is checked ("-latest" = Google's newest of that kind). */
+export const GEMINI_MODELS: string[] = ['gemini-pro-latest', 'gemini-flash-latest', 'gemini-flash-lite-latest']
+
+/** Model picked when the admin switches an AI call to each company. */
+export const PROVIDER_DEFAULT_MODEL: Record<AiProvider, string> = { openai: 'gpt-5-mini', gemini: 'gemini-pro-latest' }
 
 /** Models offered in Admin → Workflow → Web search (OpenAI, support web search + JSON output). */
 export const WEB_SEARCH_MODELS: string[] = ['gpt-5', 'gpt-5-mini', 'gpt-5-nano', 'gpt-4.1', 'gpt-4.1-mini', 'gpt-4o', 'gpt-4o-mini', 'o3', 'o4-mini']

@@ -16,4 +16,6 @@ export const config = {
   adminPassword: process.env.ADMIN_PASSWORD ?? '',
   /** OpenAI key every workflow AI call uses (models are chosen in Admin → Settings). Server-only. */
   aiApiKey: process.env.AI_API_KEY ?? '',
+  /** Google Gemini key for AI calls set to a Gemini model. Server-only. */
+  geminiApiKey: process.env.GEMINI_API_KEY ?? '',
 };

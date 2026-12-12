@@ -69,7 +69,8 @@ export const ADMIN_DEFAULTS: { [K in AdminStep]: () => AdminSettings[K] } = {
   webSearch: () => ({
     companiesPrompt: WEB_SEARCH_COMPANIES_PROMPT_TEMPLATE,
     agenciesPrompt: AGENCY_SOURCES_PROMPT_TEMPLATE,
-    model: '',
+    // Gemini searches Google's own index: the best at finding companies hiring now.
+    model: 'gemini-pro-latest',
     webSearch: true,
     // Web search off: the AI only reads the links it is given.
     navigate: { prompt: WEBSITE_NAVIGATE_PROMPT_TEMPLATE, model: 'gpt-5-nano', webSearch: false },

@@ -1,7 +1,7 @@
 // Small building blocks shared by the settings screens.
 import { useId, type ReactNode } from 'react';
-import { Button } from '@gatecrasher/design';
-import type { EmailConnectionStatus } from '@gatecrasher/scripts/contracts';
+import { Button, ChoiceChips } from '@gatecrasher/design';
+import { PROVIDER_DEFAULT_MODEL, providerOf, type AiProvider, type EmailConnectionStatus } from '@gatecrasher/scripts/contracts';
 
 /** Connection state shown by a status dot (mailbox, AI key). */
 export type ConnectionStatus = EmailConnectionStatus;
@@ -54,16 +54,44 @@ export function OptionSelect<T extends string | number>({ label, value, options,
   );
 }
 
-/** Model chooser: '' = the admin default model (Admin → Settings). */
-export function ModelSelect({ value, onChange, models, defaultModel }: { value: string; onChange: (v: string) => void; models: string[]; defaultModel: string }) {
-  const list = value && !models.includes(value) ? [value, ...models] : models;
+const PROVIDERS = [
+  { value: 'openai', label: 'ChatGPT' },
+  { value: 'gemini', label: 'Gemini' },
+] as const;
+
+/**
+ * Model chooser with a ChatGPT / Gemini switch: '' = the admin default model (Admin → Settings). Switching picks the
+ * admin default when it is that company's model, else that company's default model. noDefault hides the '' choice.
+ */
+export function ModelSelect({ value, onChange, models, defaultModel, noDefault, label = 'Choose the model' }: {
+  value: string;
+  onChange: (v: string) => void;
+  models: string[];
+  defaultModel: string;
+  noDefault?: boolean;
+  label?: string;
+}) {
+  const provider = providerOf(value || defaultModel || PROVIDER_DEFAULT_MODEL.openai);
+  const defaultHere = !noDefault && !!defaultModel && providerOf(defaultModel) === provider;
+  const own = models.filter((m) => providerOf(m) === provider);
+  const list = value && !own.includes(value) ? [value, ...own] : own;
+  const switchTo = (p: AiProvider) => {
+    if (p === provider) return;
+    onChange(!noDefault && defaultModel && providerOf(defaultModel) === p ? '' : PROVIDER_DEFAULT_MODEL[p]);
+  };
   return (
-    <OptionSelect
-      label="Choose the model"
-      value={value}
-      onChange={onChange}
-      options={[{ value: '', label: defaultModel ? `Default model (${defaultModel})` : 'Default model' }, ...list.map((m) => ({ value: m, label: m }))]}
-    />
+    <div className="gc-stack" style={{ gap: 6 }}>
+      <ChoiceChips label="AI" options={PROVIDERS} value={provider} onChange={switchTo} />
+      <OptionSelect
+        label={label}
+        value={value}
+        onChange={onChange}
+        options={[
+          ...(defaultHere ? [{ value: '', label: `Default model (${defaultModel})` }] : []),
+          ...list.map((m) => ({ value: m, label: m })),
+        ]}
+      />
+    </div>
   );
 }
 

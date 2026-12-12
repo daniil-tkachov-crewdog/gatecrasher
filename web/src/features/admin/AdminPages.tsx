@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Button, Card, EmptyState, PageHeader, Stat } from '@gatecrasher/design';
 import type { AdminAiSettings } from '@gatecrasher/scripts/contracts';
-import { StatusDot } from '../settings/components/common';
+import { ModelSelect, StatusDot } from '../settings/components/common';
 import { adminApi, type AdminAiInfo, type AdminUser, type UserPlan } from './adminApi';
 import { Loading, SaveRow, Tick, useStep } from './StepForms';
 
@@ -90,24 +90,32 @@ function AiCard() {
       <div className="gc-stack">
         <h2 style={{ margin: 0 }}>AI</h2>
         <p className="gc-muted" style={{ margin: 0 }}>
-          Every user's workflow uses the OpenAI key set on the server as the <code>AI_API_KEY</code> environment variable (Render). Change it there.
+          Every user's workflow uses the keys set on the server as environment variables (Render): <code>AI_API_KEY</code> for ChatGPT (OpenAI) and <code>GEMINI_API_KEY</code> for Gemini (Google). Change them there.
         </p>
         {info && (
-          <div className="gc-row" style={{ gap: 12, flexWrap: 'wrap' }}>
-            <StatusDot status={checking ? 'checking' : info.status} title={info.message || undefined} />
-            <code>{info.keySet ? info.maskedKey : 'AI_API_KEY is not set'}</code>
-            {info.keySet && <Button onClick={() => void check()} disabled={checking}>{checking ? 'Checking…' : 'Check key'}</Button>}
-          </div>
+          <>
+            <div className="gc-row" style={{ gap: 12, flexWrap: 'wrap' }}>
+              <span>ChatGPT</span>
+              <StatusDot status={checking ? 'checking' : info.status} title={info.message || undefined} />
+              <code>{info.keySet ? info.maskedKey : 'AI_API_KEY is not set'}</code>
+            </div>
+            {info.message && <p className="gc-muted" style={{ margin: 0 }}>{info.message}</p>}
+            <div className="gc-row" style={{ gap: 12, flexWrap: 'wrap' }}>
+              <span>Gemini</span>
+              <StatusDot status={checking ? 'checking' : info.gemini.status} title={info.gemini.message || undefined} />
+              <code>{info.gemini.keySet ? info.gemini.maskedKey : 'GEMINI_API_KEY is not set'}</code>
+            </div>
+            {info.gemini.message && <p className="gc-muted" style={{ margin: 0 }}>{info.gemini.message}</p>}
+            {(info.keySet || info.gemini.keySet) && (
+              <div><Button onClick={() => void check()} disabled={checking}>{checking ? 'Checking…' : 'Check keys'}</Button></div>
+            )}
+          </>
         )}
-        {info?.message && <p className="gc-muted" style={{ margin: 0 }}>{info.message}</p>}
         {error && <p className="gc-alert gc-alert--danger">{error}</p>}
         {!s.value ? <Loading error={s.error} /> : (
           <>
             <div className="gc-field">
-              <label>Default model</label>
-              <select className="gc-select" value={s.value.model} onChange={(e) => s.setValue({ ...s.value!, model: e.target.value })}>
-                {[...new Set([s.value.model, ...(info?.models ?? [])])].filter(Boolean).map((m) => <option key={m} value={m}>{m}</option>)}
-              </select>
+              <ModelSelect label="Default model" noDefault value={s.value.model} onChange={(model) => s.setValue({ ...s.value!, model })} models={info?.models ?? []} defaultModel="" />
               <span className="gc-hint">Used by every AI call whose step model is "Default model".</span>
             </div>
             <ul className="admin-ticks">

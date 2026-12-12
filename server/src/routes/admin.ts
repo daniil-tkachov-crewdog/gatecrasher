@@ -2,8 +2,8 @@
 // Login returns a signed, expiring token; every other route needs it as `Authorization: Bearer <token>`.
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify';
-import { checkAiKey, maskSecret, type AiConnectionStatus } from '@gatecrasher/scripts/shared';
-import { WEB_SEARCH_MODELS } from '@gatecrasher/scripts/contracts';
+import { checkAiKey, checkGeminiKey, maskSecret, type AiConnectionStatus } from '@gatecrasher/scripts/shared';
+import { GEMINI_MODELS, WEB_SEARCH_MODELS } from '@gatecrasher/scripts/contracts';
 import { config } from '../config.js';
 import { ADMIN_STEPS, STEP_SCRIPTS, getStepScripts, getStepSettings, saveStepScript, saveStepSettings, type AdminStep } from '../lib/admin-store.js';
 
@@ -83,18 +83,25 @@ export const adminRoutes: FastifyPluginAsync = async (app) => {
 
   app.get('/me', { preHandler: requireAdmin }, async () => ({ username: config.adminUsername }));
 
-  /** The server's AI key (AI_API_KEY) as the admin sees it: masked, with the last check. */
-  let aiCheck: { status: AiConnectionStatus; message: string; models: string[] } | null = null;
+  /** The server's AI keys (AI_API_KEY, GEMINI_API_KEY) as the admin sees them: masked, with the last check. */
+  type KeyCheck = { status: AiConnectionStatus; message: string; models: string[] };
+  let aiCheck: KeyCheck | null = null;
+  let geminiCheck: KeyCheck | null = null;
+  const keyInfo = (key: string, check: KeyCheck | null) => ({
+    keySet: !!key,
+    maskedKey: key ? maskSecret(key) : '',
+    status: key ? (check?.status ?? 'unverified') : ('missing' as AiConnectionStatus),
+    message: check?.message ?? '',
+  });
   const aiInfo = () => ({
-    keySet: !!config.aiApiKey,
-    maskedKey: config.aiApiKey ? maskSecret(config.aiApiKey) : '',
-    status: config.aiApiKey ? (aiCheck?.status ?? 'unverified') : ('missing' as AiConnectionStatus),
-    message: aiCheck?.message ?? '',
-    models: aiCheck?.models.length ? aiCheck.models : WEB_SEARCH_MODELS,
+    ...keyInfo(config.aiApiKey, aiCheck),
+    gemini: keyInfo(config.geminiApiKey, geminiCheck),
+    // OpenAI models first, then Gemini models (the model chooser splits them by the GPT / Gemini switch).
+    models: [...(aiCheck?.models.length ? aiCheck.models : WEB_SEARCH_MODELS), ...(geminiCheck?.models.length ? geminiCheck.models : GEMINI_MODELS)],
   });
   app.get('/ai', { preHandler: requireAdmin }, async () => aiInfo());
   app.post('/ai/check', { preHandler: requireAdmin }, async () => {
-    aiCheck = await checkAiKey(config.aiApiKey);
+    [aiCheck, geminiCheck] = await Promise.all([checkAiKey(config.aiApiKey), checkGeminiKey(config.geminiApiKey)]);
     return aiInfo();
   });
 

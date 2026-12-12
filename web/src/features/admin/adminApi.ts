@@ -42,12 +42,17 @@ export interface StepScript {
   saved: { code: string; savedAt: string } | null;
 }
 
-/** The server's AI key (AI_API_KEY), masked, with the last check. */
-export interface AdminAiInfo {
+export interface AdminAiKeyInfo {
   keySet: boolean;
   maskedKey: string;
   status: 'missing' | 'checking' | 'connected' | 'invalid' | 'unverified';
   message: string;
+}
+
+/** The server's AI keys, masked, with the last check: OpenAI (AI_API_KEY) at the top level, Gemini (GEMINI_API_KEY). */
+export interface AdminAiInfo extends AdminAiKeyInfo {
+  gemini: AdminAiKeyInfo;
+  /** OpenAI models, then Gemini models. */
   models: string[];
 }
 
