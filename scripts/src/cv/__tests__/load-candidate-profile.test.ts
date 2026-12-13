@@ -1,29 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { ADMIN_DEFAULTS } from '../../settings';
-import { loadCandidateProfile, type CVProfile } from '../index';
-
-const profile: CVProfile = {
-  name: ' Jane ', phone: '1', email: '', linkedin: 'li/jane', location: 'London', nationality: '',
-  experience: [{ jobTitle: 'Dev', companyName: 'Acme', location: '', companyDescription: '', role: 'Did things', aiGenerateRole: true, years: '2' }],
-  education: '', certificates: '', languages: '', skills: ['TS', ' '], careerChangeMode: true,
-};
+import { cvContact, loadCandidateProfile } from '../index';
 
 describe('loadCandidateProfile', () => {
-  it('returns {} without a profile', () => expect(loadCandidateProfile(null, ADMIN_DEFAULTS.cv().candidateFields).json).toBe('{}'));
+  it("returns '' without a profile", () => expect(loadCandidateProfile(null).json).toBe(''));
+  it('returns the uploaded CV text', () => expect(loadCandidateProfile({ cvText: ' Jane Doe\nDev ', customizeCv: true, cvStyle: 'classic' }).json).toBe('Jane Doe\nDev'));
+});
 
-  it('keeps ticked, non-empty fields and drops AI-generated roles', () => {
-    const d = JSON.parse(loadCandidateProfile(profile, ADMIN_DEFAULTS.cv().candidateFields).json);
-    expect(d.name).toBe('Jane');
-    expect(d.email).toBeUndefined();
-    expect(d.skills).toEqual(['TS']);
-    expect(d.experience[0]).toEqual({ jobTitle: 'Dev', companyName: 'Acme', years: '2' });
+describe('cvContact', () => {
+  it('reads name, phone, email and LinkedIn from the CV text', () => {
+    const c = cvContact('Curriculum Vitae:\nJane Doe\nLondon · +44 7700 900123 · jane.doe@mail.com\nlinkedin.com/in/jane-doe\n\nExperience');
+    expect(c).toEqual({ name: 'Jane Doe', phone: '+44 7700 900123', email: 'jane.doe@mail.com', linkedin: 'linkedin.com/in/jane-doe' });
   });
-
-  it('marks AI roles for CV generation and respects unticked fields', () => {
-    const r = loadCandidateProfile(profile, { ...ADMIN_DEFAULTS.cv().candidateFields, phone: false, careerChangeMode: false }, true);
-    const d = JSON.parse(r.json);
-    expect(d.phone).toBeUndefined();
-    expect(d.experience[0].aiGenerateRole).toBe(true);
-    expect(r.careerChangeMode).toBe(false);
-  });
+  it("returns '' for what is missing", () => expect(cvContact('')).toEqual({ name: '', phone: '', email: '', linkedin: '' }));
 });

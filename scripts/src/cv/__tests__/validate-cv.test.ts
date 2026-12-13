@@ -12,11 +12,10 @@ describe('validateCv', () => {
 });
 
 describe('mergeGivenData', () => {
-  it('adds linkedin and missing typed skills', () => {
+  it('adds the LinkedIn link from the CV text', () => {
     const cv = validateCv('{"summary":"S","skills":[{"category":"Tech","items":["ts"]}]}');
-    const out = mergeGivenData(cv, { json: JSON.stringify({ linkedin: ' li/jane ', skills: ['TS', 'Go'] }), careerChangeMode: false });
-    expect(out.personal.linkedin).toBe('li/jane');
-    expect(out.skills[0]!.items).toEqual(['Go', 'ts']);
-    expect(cv.skills[0]!.items).toEqual(['ts']);
+    const out = mergeGivenData(cv, { json: 'Jane Doe\nhttps://www.linkedin.com/in/jane', careerChangeMode: false });
+    expect(out.personal.linkedin).toBe('https://www.linkedin.com/in/jane');
+    expect(cv.personal.linkedin).toBeUndefined();
   });
 });

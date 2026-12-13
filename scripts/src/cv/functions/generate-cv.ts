@@ -1,8 +1,9 @@
 // CV Generation stage, for one job advert (workflow). Every step is logged:
-// 1 "Get candidate's data" — CV tab fields ticked in Admin → Workflow → CV generation.
+// 1 "Get candidate's data" — the text of the CV the user uploaded in the CV tab.
 // 2 "Get the job description text" — opens the advert in the run's browser tab and reads its text.
-// 3 "Customise the CV" — the admin AI prompt (with its model) writes the CV as JSON (forced shape).
-// 4 "Generate PDF customised CV" — renders an A4 PDF in the CV style chosen on the CV creation screen, saves it to the 'cvs' bucket and Account → Storage.
+// CV tab "Customise CV" off: the uploaded CV itself is used for the application (steps 3-4 are skipped).
+// 3 "Customise the CV" — the admin AI prompt (with its model) rewrites the uploaded CV for the job as JSON (forced shape).
+// 4 "Generate PDF customised CV" — renders an A4 PDF in the CV style chosen in the CV tab, saves it to the 'cvs' bucket and Account → Storage.
 // Ported from Job Spammer steps/cvGeneration.ts.
 import type { JobAdvert, StepLog, WorkflowContext } from '../../pipeline/types';
 import { readJobDescription } from '../../job-search/functions/browser-page';
@@ -10,7 +11,7 @@ import { isPageTimeout, PAGE_READ_MS, recoverPage, withTimeout } from '../../sha
 import { askUserForHelp } from '../../pipeline/ask-for-help';
 import { aiLabel, errText, stepAi } from '../../job-search/functions/page-utils';
 import type { CvFile } from '../types';
-import { loadCandidateProfile } from './load-candidate-profile';
+import { cvContact, loadCandidateProfile } from './load-candidate-profile';
 import { renderCvPdf } from './render-cv-pdf';
 import { saveCv } from './save-cv';
 import { buildCvPrompt, CV_FORMAT, mergeGivenData } from './tailor-cv';
@@ -19,6 +20,15 @@ import { validateCv } from './validate-cv';
 /** Job descriptions shorter than this are treated as "page not read". */
 const MIN_DESCRIPTION_CHARS = 200;
 const MAX_DESCRIPTION_CHARS = 15_000;
+
+/** The CV the user uploaded in the CV tab, or null. */
+async function uploadedCv(ctx: WorkflowContext): Promise<CvFile | null> {
+  const { data, error } = await ctx.db.from('cvs').select('id, title, storage_path, created_at').eq('user_id', ctx.userId).eq('kind', 'base')
+    .order('created_at', { ascending: false }).limit(1).maybeSingle();
+  if (error) throw new Error(`Could not read the uploaded CV: ${error.message}`);
+  if (!data) return null;
+  return { id: data.id as string, fileName: data.title as string, storagePath: data.storage_path as string, jobDescription: '', createdAt: new Date(data.created_at as string).getTime() };
+}
 
 /** Returns the saved CV, or null if it failed / was stopped. Never throws. */
 export async function generateCv(ctx: WorkflowContext, job: JobAdvert, opts: { isLast?: boolean } = {}): Promise<CvFile | null> {
@@ -35,9 +45,12 @@ export async function generateCv(ctx: WorkflowContext, job: JobAdvert, opts: { i
     // 1. Get candidate's data.
     if (!(await ctx.checkpoint())) return null;
     const step1 = await ctx.log.task('cv', `Step: Get candidate's data${who}`);
-    const candidate = loadCandidateProfile(ctx.settings.cvProfile, ctx.settings.cv.candidateFields, true);
-    if (candidate.json === '{}') return fail(step1, "No candidate's data", 'Fill in the CV tab');
-    await step1.end('done', { details: `Career change mode: ${candidate.careerChangeMode ? 'ON' : 'OFF'}\n\n${candidate.json}` });
+    const customise = ctx.settings.cvProfile?.customizeCv ?? true;
+    const candidate = loadCandidateProfile(ctx.settings.cvProfile);
+    const original = await uploadedCv(ctx);
+    if (!original) return fail(step1, 'No CV uploaded', 'Upload your CV in the CV tab');
+    if (customise && !candidate.json) return fail(step1, 'No text in the uploaded CV', 'Upload your CV again in the CV tab (a PDF with selectable text or a DOCX)');
+    await step1.end('done', { details: `CV: ${original.fileName}\nCustomise CV: ${customise ? 'ON' : 'OFF'}\n\n${candidate.json}` });
 
     // 2. Get the job description text.
     if (!(await ctx.checkpoint())) return null;
@@ -78,6 +91,12 @@ export async function generateCv(ctx: WorkflowContext, job: JobAdvert, opts: { i
     }
     await step2.end('done', { details: `${description.length} characters\n\n${description}` });
 
+    // Customise CV off: apply with the uploaded CV as it is.
+    if (!customise) {
+      await stage.end('done', { details: `${job.url}\nCV: ${original.fileName} (original, not customised)` });
+      return { ...original, jobDescription: description, jobUrl: job.url };
+    }
+
     // 3. Customise the CV.
     if (!(await ctx.checkpoint())) return null;
     const prompt = buildCvPrompt(ctx.settings.cv.customise.prompt, candidate, description);
@@ -100,7 +119,7 @@ export async function generateCv(ctx: WorkflowContext, job: JobAdvert, opts: { i
       const saved = await saveCv(ctx.db, {
         userId: ctx.userId,
         pdf: await renderCvPdf(cv, ctx.settings.cvProfile?.cvStyle),
-        name: ctx.settings.cvProfile?.name?.trim() || cv.personal.name,
+        name: cvContact(candidate.json).name || cv.personal.name,
         idGeneration: ctx.settings.cv.idGeneration,
         retention: ctx.settings.cvRetention,
         jobDescription: description,

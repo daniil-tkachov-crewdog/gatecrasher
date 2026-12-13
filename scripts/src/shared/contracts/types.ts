@@ -171,7 +171,7 @@ export interface CvFile {
 /** How long generated CVs are kept. */
 export type CvRetention = 'after-application' | '7d' | '14d' | '30d' | '3m' | '6m'
 
-/** Look of the generated PDF CV (CV creation screen). */
+/** Look of the generated PDF CV (CV tab). */
 export type CvStyle = 'classic' | 'sidebar' | 'minimal' | 'executive' | 'banner' | 'timeline' | 'grid' | 'compact' | 'creative' | 'elegant'
 
 /** User setting (Settings → Applications): how long the user's generated CVs are kept. */
@@ -179,38 +179,14 @@ export interface PdfCvSettings {
   retention: CvRetention
 }
 
-/** User profile used to generate CVs (CV screen). */
+/** CV tab: the user's own uploaded CV (its text) and whether the app tailors it to each job. */
 export interface CVProfile {
-  name: string
-  phone: string
-  email: string
-  /** LinkedIn profile URL. */
-  linkedin: string
-  location: string
-  nationality: string
-  /** Work experience blocks; the first one is the latest company. */
-  experience: CVExperience[]
-  education: string
-  certificates: string
-  languages: string
-  /** Skills typed in by the user; always put on the CV, AI adds more on top. */
-  skills: string[]
-  /** AI writes the CV assuming no experience in the target field. */
-  careerChangeMode: boolean
-  /** Style every generated CV is rendered in. */
+  /** Text read from the uploaded CV (PDF / DOCX); '' if none is uploaded. */
+  cvText: string
+  /** On: AI tailors the CV to each job. Off: the uploaded CV is sent with every application as it is. */
+  customizeCv: boolean
+  /** Style every customised CV is rendered in. */
   cvStyle: CvStyle
-}
-
-/** One company block on the CV screen. */
-export interface CVExperience {
-  jobTitle: string
-  companyName: string
-  location: string
-  companyDescription: string
-  role: string
-  /** When true, AI writes the role description instead of `role`. */
-  aiGenerateRole: boolean
-  years: string
 }
 
 /** Email providers offered in Settings → Email Connector ('custom' = any IMAP server). */

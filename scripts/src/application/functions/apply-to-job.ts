@@ -14,7 +14,7 @@ import { join } from 'node:path';
 import type { Page } from 'playwright-core';
 import { BOARD_APPLY_ON_BOARD, BOARD_APPLY_ON_EMPLOYER, type CvFile, type SiteAccountStatus } from '../../shared/contracts';
 import { fillTemplate } from '../../shared/template';
-import { loadCandidateProfile } from '../../cv/functions/load-candidate-profile';
+import { cvContact, loadCandidateProfile } from '../../cv/functions/load-candidate-profile';
 import { removeCvAfterApplication } from '../../cv/functions/purge-cvs';
 import { aiLabel, errText, extractJson, stepAi } from '../../job-search/functions/page-utils';
 import { askUserForHelp } from '../../pipeline/ask-for-help';
@@ -228,9 +228,10 @@ export async function applyToJob(ctx: WorkflowContext, job: JobAdvert, cv: CvFil
   try {
     file = await cvOnDisk(ctx, cv);
     const page: Page = await ctx.page();
-    const candidate = loadCandidateProfile(ctx.settings.cvProfile, ctx.settings.cv.candidateFields).json;
+    const candidate = loadCandidateProfile(ctx.settings.cvProfile).json;
+    const contact = cvContact(candidate);
     const personal = personalInfoJson(ctx);
-    const phoneHint = phoneRule(ctx.settings.cvProfile?.phone ?? '');
+    const phoneHint = phoneRule(contact.phone);
     const description = (cv.jobDescription || '').slice(0, MAX_DESCRIPTION_CHARS);
     const history: string[] = [];
     const remember = (line: string) => {
@@ -442,7 +443,7 @@ export async function applyToJob(ctx: WorkflowContext, job: JobAdvert, cv: CvFil
               subject: mail.subject,
               body: mail.body,
               cvPath: file.path,
-              fromName: ctx.settings.cvProfile?.name?.trim() ?? '',
+              fromName: contact.name,
             });
             await ctx.log.add('apply', `Application email sent to ${to}${who}`, `From: ${app.mailbox.email}\nSubject: ${mail.subject}\nAttachment: ${cv.fileName}\n${id ? `Message id: ${id}\n` : ''}\n${mail.body}`);
             return result('submitted', `Sent by email to ${to}`);

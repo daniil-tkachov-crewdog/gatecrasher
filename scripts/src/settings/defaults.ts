@@ -35,7 +35,6 @@ export const CODE_WAIT_MAX = 900;
 export const MAX_PAGES_MIN = 5;
 export const MAX_PAGES_MAX = 100;
 
-export const EMPTY_EXPERIENCE = { jobTitle: '', companyName: '', location: '', companyDescription: '', role: '', aiGenerateRole: false, years: '' };
 
 export const DEFAULTS: SettingsSections = {
   pdf_cv: { retention: '30d' },
@@ -44,21 +43,7 @@ export const DEFAULTS: SettingsSections = {
   apply: { smtpHost: '', smtpPort: 465 },
   email_connector: { provider: 'gmail', email: '', host: '', port: 993, status: 'missing', message: '', lastSyncAt: null, messages: [] },
   dashboard: {},
-  cv_profile: {
-    name: '',
-    phone: '',
-    email: '',
-    linkedin: '',
-    location: '',
-    nationality: '',
-    experience: [EMPTY_EXPERIENCE],
-    education: '',
-    certificates: '',
-    languages: '',
-    skills: [],
-    careerChangeMode: true,
-    cvStyle: 'classic',
-  },
+  cv_profile: { cvText: '', customizeCv: true, cvStyle: 'classic' },
   personal_info: Object.fromEntries(FORM_FIELD_OPTIONS.map((o) => [o.value, ''])) as unknown as SettingsSections['personal_info'],
 };
 

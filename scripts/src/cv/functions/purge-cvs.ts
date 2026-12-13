@@ -15,9 +15,12 @@ export async function purgeExpiredCvs(db: Db, userId: string, now = new Date()):
   return removeRows(db, userId, data as { id: string; storage_path: string }[]);
 }
 
-/** "Delete after application": deletes one CV once its application is submitted. Returns the deleted file names. */
+/**
+ * "Delete after application": deletes one CV once its application is submitted. The user's own uploaded CV is never
+ * deleted. Returns the deleted file names.
+ */
 export async function removeCvAfterApplication(db: Db, userId: string, cvId: string): Promise<string[]> {
-  const { data, error } = await db.from('cvs').select('id, storage_path').eq('user_id', userId).eq('id', cvId);
+  const { data, error } = await db.from('cvs').select('id, storage_path').eq('user_id', userId).eq('id', cvId).neq('kind', 'base');
   if (error) throw error;
   return removeRows(db, userId, data as { id: string; storage_path: string }[]);
 }

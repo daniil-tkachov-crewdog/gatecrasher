@@ -1,13 +1,21 @@
 // Contracts of the CV module: candidate profile → AI-customised CV content → A4 PDF in the 'cvs' bucket.
-import type { CandidateDataSettings, CVExperience, CVProfile, CvFile, CvRetention } from '../shared/contracts';
-export type { CandidateDataSettings, CVExperience, CVProfile, CvFile, CvRetention };
+import type { CandidateDataSettings, CVProfile, CvFile, CvRetention } from '../shared/contracts';
+export type { CandidateDataSettings, CVProfile, CvFile, CvRetention };
 
-/** "Get candidate's data": the CV tab fields ticked in the step settings. */
+/** "Get candidate's data": the text of the user's uploaded CV. */
 export interface CandidateData {
-  /** Ticked, non-empty CV fields as pretty JSON ('{}' if there is no CV profile). */
+  /** Text of the uploaded CV ('' if none is uploaded). */
   json: string;
-  /** Career change mode: on in the CV tab and ticked in the step settings. */
+  /** Career change mode (no longer set in the CV tab: always off). */
   careerChangeMode: boolean;
+}
+
+/** Contact details read from the CV text ('' when not found). */
+export interface CvContact {
+  name: string;
+  phone: string;
+  email: string;
+  linkedin: string;
 }
 
 /** CV written by the AI ("Customise the CV"), in the shape the PDF renderer expects. */

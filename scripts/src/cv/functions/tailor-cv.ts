@@ -2,6 +2,7 @@ import type { JsonFormat } from '../../shared/ai';
 import { fillTemplate } from '../../shared/template';
 import type { CandidateData, CvContent } from '../types';
 import { validateCv } from './validate-cv';
+import { cvContact } from './load-candidate-profile';
 
 const str = { type: 'string' };
 const strList = { type: 'array', items: str };
@@ -33,17 +34,8 @@ export function buildCvPrompt(template: string, candidate: CandidateData, jobDes
   });
 }
 
-/** LinkedIn goes on the CV exactly as given; skills typed in the CV tab always go on the CV (added to the first category). */
+/** LinkedIn goes on the CV exactly as written in the uploaded CV. */
 export function mergeGivenData(cv: CvContent, candidate: CandidateData): CvContent {
-  const given = JSON.parse(candidate.json) as { linkedin?: unknown; skills?: unknown };
-  const out: CvContent = { ...cv, personal: { ...cv.personal }, skills: cv.skills.map((s) => ({ ...s, items: [...s.items] })) };
-  if (typeof given.linkedin === 'string' && given.linkedin.trim()) out.personal.linkedin = given.linkedin.trim();
-  const onCv = new Set(out.skills.flatMap((s) => s.items.map((i) => i.toLowerCase())));
-  const missing = (Array.isArray(given.skills) ? given.skills : []).filter((s): s is string => typeof s === 'string' && !!s.trim() && !onCv.has(s.trim().toLowerCase()));
-  if (missing.length) {
-    if (out.skills[0]) out.skills[0].items.unshift(...missing);
-    else out.skills.push({ category: 'Skills', items: missing });
-  }
-  return out;
+  const linkedin = cvContact(candidate.json).linkedin;
+  return linkedin ? { ...cv, personal: { ...cv.personal, linkedin } } : cv;
 }
-

@@ -202,8 +202,7 @@ export const PROMPT_PLACEHOLDERS: Record<string, { key: string; from: string }[]
   ],
   customise: [
     { key: '{JOB_DESCRIPTION}', from: 'Text of the job advert page' },
-    { key: '{CANDIDATE_DATA}', from: 'CV tab fields ticked above, as JSON' },
-    { key: '{CAREER_CHANGE_MODE}', from: 'CV tab career change mode (ON / OFF)' },
+    { key: '{CANDIDATE_DATA}', from: 'Text of the CV uploaded in the CV tab' },
     { key: '{TODAY}', from: "Today's date" },
   ],
   accountNote: [
@@ -218,9 +217,9 @@ export const PROMPT_PLACEHOLDERS: Record<string, { key: string; from: string }[]
   fill: [
     { key: '{JOB_URL}', from: 'Job advert URL' },
     { key: '{TODAY}', from: "Today's date" },
-    { key: '{CANDIDATE_DATA}', from: 'CV tab fields ticked in CV generation, as JSON' },
+    { key: '{CANDIDATE_DATA}', from: 'Text of the CV uploaded in the CV tab' },
     { key: '{PERSONAL_INFO}', from: 'Personal Information fields ticked above, as JSON' },
-    { key: '{CV_FILE}', from: 'File name of the customised CV' },
+    { key: '{CV_FILE}', from: 'File name of the CV (customised or the uploaded one)' },
     { key: '{HISTORY}', from: 'What the app did on earlier pages' },
     { key: '{PAGE}', from: 'Text of the current page' },
     { key: '{FIELDS}', from: 'Form fields of the current page, with ids' },
@@ -241,7 +240,7 @@ export const PROMPT_PLACEHOLDERS: Record<string, { key: string; from: string }[]
     { key: '{TO}', from: 'Email address from the advert' },
     { key: '{TODAY}', from: "Today's date" },
     { key: '{JOB_DESCRIPTION}', from: 'Text of the job advert' },
-    { key: '{CANDIDATE_DATA}', from: 'CV tab fields ticked in CV generation, as JSON' },
+    { key: '{CANDIDATE_DATA}', from: 'Text of the CV uploaded in the CV tab' },
     { key: '{CV_FILE}', from: 'File name of the attached CV' },
   ],
 }

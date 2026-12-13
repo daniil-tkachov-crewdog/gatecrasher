@@ -34,10 +34,8 @@ describe('resolveSection', () => {
 });
 
 describe('resolveSection cv_profile', () => {
-  it('always has one experience block and clean skills', () => {
-    const r = resolveSection('cv_profile', { name: 'Jane', experience: [], skills: ['TS', '', 5, ' Go '] });
-    expect(r.experience).toHaveLength(1);
-    expect(r.skills).toEqual(['TS', 'Go']);
-    expect(r.careerChangeMode).toBe(true);
+  it('keeps only the CV text, the customise switch and the style', () => {
+    const r = resolveSection('cv_profile', { name: 'Jane', cvText: 'CV', customizeCv: false, cvStyle: 'nope' });
+    expect(r).toEqual({ cvText: 'CV', customizeCv: false, cvStyle: 'classic' });
   });
 });

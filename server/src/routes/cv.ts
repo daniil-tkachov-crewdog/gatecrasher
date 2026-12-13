@@ -1,9 +1,10 @@
-// /api/cv — CV tab: the candidate's base profile used to generate tailored CVs.
-// Ported from Job Spammer core/cv/cvStore.ts. Generated CVs are listed under /api/account/storage/cvs.
-// Also the user's own uploaded CV (PDF or DOCX): stored in the 'cvs' bucket as a row of kind 'base'; only one is kept.
+// /api/cv — CV tab: the user's own uploaded CV (PDF or DOCX), stored in the 'cvs' bucket as a row of kind 'base' (only
+// one is kept; its text is saved in cv_profile.cvText), and the "Customise CV" switch + CV style.
+// Generated CVs are listed under /api/account/storage/cvs.
 import { randomUUID } from 'node:crypto';
 import type { FastifyPluginAsync } from 'fastify';
 import { resolveSection } from '@gatecrasher/scripts/settings';
+import { extractCvText } from '@gatecrasher/scripts/cv';
 import { userStore } from '../lib/store.js';
 import { toCvFile, type CvRow } from '../lib/rows.js';
 
@@ -22,21 +23,18 @@ function detectType(name: string, body: Buffer): string | null {
 /** File name safe for a storage path. */
 const safeName = (name: string) => name.replace(/[<>:"/\\|?*\x00-\x1f]/g, '').trim().replace(/\s+/g, '-') || 'CV';
 
-/** Fields that must be filled before the profile is saved (same as the desktop app). */
-const REQUIRED = ['name', 'phone'] as const;
-
 export const cvRoutes: FastifyPluginAsync = async (app) => {
   app.addHook('preHandler', app.requireAuth);
 
   app.get('/profile', async (req) => userStore(app.supabase!, req.user!.id).get('cv_profile'));
 
-  app.put('/profile', async (req, reply) => {
+  /** Saves the "Customise CV" switch and the CV style; the CV text only changes with an upload. */
+  app.put('/profile', async (req) => {
     const s = userStore(app.supabase!, req.user!.id);
-    const profile = resolveSection('cv_profile', req.body);
-    const missing = [...REQUIRED.filter((k) => !profile[k].trim()), ...profile.experience.flatMap((e, i) => (e.jobTitle.trim() ? [] : [`experience.${i}.jobTitle`]))];
-    if (missing.length) return reply.code(400).send({ error: `Required: ${missing.join(', ')}` });
-    const saved = await s.put('cv_profile', profile);
-    await s.log('CV profile saved', `${saved.experience.length} compan${saved.experience.length === 1 ? 'y' : 'ies'}, ${saved.skills.length} skills, career change mode ${saved.careerChangeMode ? 'on' : 'off'}`);
+    const current = await s.get('cv_profile');
+    const sent = resolveSection('cv_profile', req.body);
+    const saved = await s.put('cv_profile', { ...current, customizeCv: sent.customizeCv, cvStyle: sent.cvStyle });
+    await s.log('CV settings saved', `Customise CV ${saved.customizeCv ? 'on' : 'off'}, style ${saved.cvStyle}`);
     return saved;
   });
 
@@ -76,13 +74,23 @@ export const cvRoutes: FastifyPluginAsync = async (app) => {
       throw new Error(`Could not save the CV: ${error.message}`);
     }
 
+    // Its text, for AI (CV customisation, form filling, cover letters). A file with no readable text is still kept.
+    let cvText = '';
+    try {
+      cvText = await extractCvText(body, contentType);
+    } catch (err) {
+      req.log.warn({ err }, 'Could not read the uploaded CV text');
+    }
+    const store = userStore(db, userId);
+    await store.put('cv_profile', { ...(await store.get('cv_profile')), cvText });
+
     const old = (previous ?? []) as { id: string; storage_path: string }[];
     if (old.length) {
       await db.storage.from('cvs').remove(old.map((r) => r.storage_path));
       const { error: delError } = await db.from('cvs').delete().eq('user_id', userId).in('id', old.map((r) => r.id));
       if (delError) throw delError;
     }
-    await userStore(db, userId).log('CV uploaded', old.length ? `${name} (replaced the previous CV)` : name);
-    return toCvFile(data as CvRow);
+    await store.log('CV uploaded', `${old.length ? `${name} (replaced the previous CV)` : name}\n${cvText ? `${cvText.length} characters of text read` : 'No text could be read from the file'}`);
+    return { ...toCvFile(data as CvRow), hasText: !!cvText };
   });
 };

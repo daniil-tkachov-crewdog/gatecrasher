@@ -98,12 +98,13 @@ export const api = {
   },
   cv: {
     profile: () => get<CVProfile>('/cv/profile'),
-    saveProfile: (p: CVProfile) => put<CVProfile>('/cv/profile', p),
+    /** Saves the "Customise CV" switch and the CV style. */
+    saveProfile: (p: Pick<CVProfile, 'customizeCv' | 'cvStyle'>) => put<CVProfile>('/cv/profile', p),
     /** The user's own uploaded CV, or null. */
     uploaded: () => get<CvFile | null>('/cv/upload'),
-    /** Uploads a PDF/DOCX as the user's own CV, replacing the previous one. */
+    /** Uploads a PDF/DOCX as the user's own CV, replacing the previous one. hasText = its text could be read. */
     upload: (file: File) =>
-      apiFetch<CvFile>('/cv/upload', {
+      apiFetch<CvFile & { hasText: boolean }>('/cv/upload', {
         method: 'PUT',
         body: file,
         headers: { 'Content-Type': 'application/octet-stream', 'X-File-Name': encodeURIComponent(file.name) },

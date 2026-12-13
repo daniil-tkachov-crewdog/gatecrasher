@@ -109,7 +109,7 @@ export const CV_RETENTION_OPTIONS: { value: CvRetention; label: string }[] = [
   { value: '6m', label: '6 months' }
 ]
 
-/** CV styles shown on the CV creation screen; the first is the default. */
+/** CV styles shown in the CV tab; the first is the default. */
 export const CV_STYLE_OPTIONS: { value: CvStyle; label: string; description: string }[] = [
   { value: 'classic', label: 'Classic', description: 'Centered header, navy section rules.' },
   { value: 'sidebar', label: 'Sidebar', description: 'Dark side column for contacts and skills.' },

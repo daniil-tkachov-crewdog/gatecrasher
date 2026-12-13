@@ -3,7 +3,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { Button, EmptyState } from '@gatecrasher/design';
 import {
-  CANDIDATE_FIELD_OPTIONS,
   DB_FILTER_CRITERIA,
   FORM_FIELD_OPTIONS,
   JOB_TYPE_OPTIONS,
@@ -255,9 +254,6 @@ export function CvSettings() {
   const v = s.value;
   return (
     <div className="gc-stack">
-      <Section title="Candidate's data" intro="CV tab fields sent to the AI (CV generation, form filling and cover letters).">
-        <Ticks options={CANDIDATE_FIELD_OPTIONS} value={v.candidateFields} onChange={(candidateFields) => s.setValue({ ...v, candidateFields })} />
-      </Section>
       <AiPromptFields
         title="AI prompt: customise the CV"
         intro="Sent once per job. The AI rewrites the CV for the job advert and must answer with the CV JSON format."

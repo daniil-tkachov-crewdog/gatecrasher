@@ -158,17 +158,15 @@ Return only JSON, no other text, no citations:
 /**
  * "Customise the CV" step. Filled from other steps:
  * {JOB_DESCRIPTION} — text from "Get the job description text"
- * {CANDIDATE_DATA} — JSON of the CV tab fields ticked in "Get candidate's data"
- * {CAREER_CHANGE_MODE} — ON / OFF, from the CV tab switch
+ * {CANDIDATE_DATA} — text of the CV the user uploaded in the CV tab
  * {TODAY} — today's date (YYYY-MM-DD)
  */
 export const CUSTOMISE_CV_PROMPT_TEMPLATE = `You are an expert CV writer and ATS optimisation specialist.
-Using the job description and the candidate's data below, write a CV that is a perfect match for the job.
+Using the job description and the candidate's own CV below, rewrite the CV so it is a perfect match for the job.
 
 Today: {TODAY}
-Career change mode: {CAREER_CHANGE_MODE}
 
-Candidate data (JSON from the CV tab; a missing field means it was not given or not selected):
+Candidate's CV (text read from their uploaded PDF / DOCX):
 {CANDIDATE_DATA}
 
 Job description:
@@ -176,40 +174,19 @@ Job description:
 
 Rules:
 - Length: the CV must fit on 1-2 A4 pages. Aim for one page; use two only when the candidate has 4 or more jobs.
-- Personal details (name, phone, email, location, nationality): copy them exactly as given. Never invent contact details.
-- Experience: use ONLY the companies in "experience", in the given order (first = most recent). Do not add other jobs.
-  No dates or time frames: jobs are simply listed one after another. "years" is how long the candidate worked there;
-  use it only to judge seniority and total experience.
-- For each job: use "companyName" and "location" as given. If "companyDescription" is given, it says what the company does:
-  keep the title and bullets realistic for that kind of business (e.g. a grocery chain has stores, customers, stock, tills,
-  not SaaS products).
-- Job titles: start from the given "jobTitle". The most recent title should closely mirror the advertised role; earlier
-  titles show a logical career progression toward it.
-- Bullets: if "role" is given, base the bullets on it, rewritten to mirror the job's responsibilities and requirements.
-  If "aiGenerateRole" is true, write the bullets yourself. Most recent job: 5-6 bullets; earlier jobs: 3-4 bullets
-  (2-3 if there are 4 or more jobs). Use strong action verbs and concrete, plausible metrics. Max ~25 words per bullet.
-- Skills: cover every hard skill, tool, technology and methodology in the job description, plus a few relevant extras.
-  Group them into 3-5 categories. If "skills" is given, EVERY one of those skills must appear on the CV exactly as written;
-  add your generated skills on top of them.
+- Personal details (name, phone, email, location, nationality): copy them exactly from the CV. Never invent contact
+  details; leave a field "" if the CV does not give it.
+- Experience: use ONLY the jobs in the CV, most recent first. Keep the real company names and locations. Do not add jobs.
+- Job titles: start from the CV's titles. The most recent title may be adjusted to mirror the advertised role where
+  it stays truthful; earlier titles show a logical career progression toward it.
+- Bullets: base them on what the CV says the candidate did, rewritten to mirror the job's responsibilities and
+  requirements. Most recent job: 5-6 bullets; earlier jobs: 3-4 bullets (2-3 if there are 4 or more jobs). Use strong
+  action verbs and concrete metrics (keep the CV's own figures). Max ~25 words per bullet.
+- Skills: every skill in the CV that is relevant, plus the hard skills, tools and methods the job asks for that fit the
+  candidate's experience. Group them into 3-5 categories.
 - Summary: 3 sentences, tailored to the role, naming the title and total years of experience.
-- Education: if "education" is given, use it as-is (only split it into fields; invent missing dates consistent with the
-  career). Otherwise invent 1 relevant degree from a real, plausible university in the candidate's country.
-- Certifications: if "certificates" is given, use those (keep the relevant ones). Otherwise add 0-3 relevant ones.
-- Languages: if "languages" is given, use exactly those (normalise levels). Otherwise include English plus any language
-  the job asks for.
+- Education, certifications, languages: take them from the CV (keep the relevant ones). Do not invent degrees.
 - Use the job description's keywords verbatim where natural (ATS). Write in the job description's language.
-
-If Career change mode is ON, these rules OVERRIDE any conflicting rule above:
-- The candidate is switching careers and has NOT worked in the advertised role or field before. Do not fake direct
-  experience in it.
-- Job titles come from a different but adjacent field (never the advertised title), based on the given "jobTitle".
-- Bullets highlight TRANSFERABLE achievements that map onto the job's requirements: shared tools, methods, stakeholders,
-  outcomes, and side projects or initiatives that touched the target field. Keep concrete, plausible metrics.
-- Headline: just the advertised job title, plain and simple. No "Aspiring", no "|", no years, no second title.
-- Summary: frame the move as a deliberate career change, naming the transferable strengths and motivation for the new field.
-- Skills: transferable skills first, then target-field skills the candidate has been building.
-- Certifications: include 1-3 recent courses or certifications in the target field to show commitment.
-- Years of experience means total professional experience, not experience in the target field.
 
 Return ONLY JSON, no other text, with this exact shape:
 {
@@ -226,9 +203,9 @@ Return ONLY JSON, no other text, with this exact shape:
 /**
  * Application process ("Fill up the forms", "Upload CV file", "Finish application process"). Sent once per form page.
  * {JOB_URL} — the job advert being applied to
- * {CANDIDATE_DATA} — JSON of the CV tab fields ticked in "Get candidate's data"
+ * {CANDIDATE_DATA} — text of the CV uploaded in the CV tab
  * {PERSONAL_INFO} — JSON of the Personal Information fields ticked in "Fill up the forms"
- * {CV_FILE} — file name of the customised CV PDF, or "none"
+ * {CV_FILE} — file name of the CV (customised or the uploaded one), or "none"
  * {PAGE} — URL, title, headings, error messages and the start of the page text
  * {FIELDS} — the form fields and buttons on the page, one per line, each with an id
  * {HISTORY} — actions already done on earlier pages of this application
@@ -238,7 +215,7 @@ export const APPLY_FORM_PROMPT_TEMPLATE = `You are filling in an online job appl
 Job advert: {JOB_URL}
 Today: {TODAY}
 
-Candidate data (CV tab, JSON):
+Candidate's CV (text):
 {CANDIDATE_DATA}
 
 Personal information for application questions (JSON; a missing field means it must not be used):
@@ -380,7 +357,7 @@ Job advert text:
 /**
  * Apply step, "Apply by email": the AI writes the email that carries the CV.
  * {JOB_URL}, {COMPANY}, {JOB_TITLE}, {TO} — the job advert, company, title and the address from the advert
- * {JOB_DESCRIPTION} — the advert text; {CANDIDATE_DATA} — CV tab fields ticked in "Get candidate's data"
+ * {JOB_DESCRIPTION} — the advert text; {CANDIDATE_DATA} — text of the uploaded CV
  * {CV_FILE} — the attached CV; {TODAY} — today's date
  */
 export const COVER_LETTER_PROMPT_TEMPLATE = `Write the email a candidate sends to apply for a job. The CV is attached as {CV_FILE}.
@@ -393,7 +370,7 @@ Today: {TODAY}
 Job advert text:
 {JOB_DESCRIPTION}
 
-Candidate data (CV tab, JSON):
+Candidate's CV (text):
 {CANDIDATE_DATA}
 
 Rules:

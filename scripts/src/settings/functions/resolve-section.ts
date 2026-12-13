@@ -7,7 +7,7 @@ import {
   SEARCH_PROCESS_OPTIONS,
   SENIORITY_OPTIONS,
 } from '../../shared/contracts';
-import { DEFAULTS, EMPTY_EXPERIENCE } from '../defaults';
+import { DEFAULTS } from '../defaults';
 import type { SettingsSection, SettingsSections } from '../types';
 import { bool, int, obj, oneOf, str, type Obj } from './values';
 
@@ -51,37 +51,11 @@ const RESOLVERS: { [K in SettingsSection]: (s: Obj) => SettingsSections[K] } = {
       chooseJobs: s.chooseJobs === true,
     };
   },
-  cv_profile: (s) => {
-    const d = DEFAULTS.cv_profile;
-    const text = (k: 'name' | 'phone' | 'email' | 'linkedin' | 'location' | 'nationality' | 'education' | 'certificates' | 'languages', max = 5000) => str(s[k], d[k]).slice(0, max);
-    const exp = (Array.isArray(s.experience) ? s.experience : []).slice(0, 30).map((e) => {
-      const x = obj(e);
-      return {
-        jobTitle: str(x.jobTitle, '').slice(0, 300),
-        companyName: str(x.companyName, '').slice(0, 300),
-        location: str(x.location, '').slice(0, 300),
-        companyDescription: str(x.companyDescription, '').slice(0, 5000),
-        role: str(x.role, '').slice(0, 10000),
-        aiGenerateRole: bool(x.aiGenerateRole, false),
-        years: str(x.years, '').slice(0, 20),
-      };
-    });
-    return {
-      name: text('name', 300),
-      phone: text('phone', 100),
-      email: text('email', 300),
-      linkedin: text('linkedin', 500),
-      location: text('location', 300),
-      nationality: text('nationality', 300),
-      experience: exp.length ? exp : [EMPTY_EXPERIENCE],
-      education: text('education'),
-      certificates: text('certificates'),
-      languages: text('languages'),
-      skills: (Array.isArray(s.skills) ? s.skills : []).filter((x): x is string => typeof x === 'string' && !!x.trim()).map((x) => x.trim().slice(0, 100)).slice(0, 200),
-      careerChangeMode: bool(s.careerChangeMode, d.careerChangeMode),
-      cvStyle: oneOf(s.cvStyle, CV_STYLE_OPTIONS.map((o) => o.value), d.cvStyle),
-    };
-  },
+  cv_profile: (s) => ({
+    cvText: str(s.cvText, '').slice(0, 50_000),
+    customizeCv: bool(s.customizeCv, DEFAULTS.cv_profile.customizeCv),
+    cvStyle: oneOf(s.cvStyle, CV_STYLE_OPTIONS.map((o) => o.value), DEFAULTS.cv_profile.cvStyle),
+  }),
   personal_info: (s) =>
     Object.fromEntries(Object.keys(DEFAULTS.personal_info).map((k) => [k, str(s[k], '').slice(0, 500)])) as unknown as SettingsSections['personal_info'],
 };

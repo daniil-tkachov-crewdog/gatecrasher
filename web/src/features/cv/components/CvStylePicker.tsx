@@ -1,4 +1,4 @@
-// CV creation → style picker: a live thumbnail of each CV style (the same HTML the PDF is printed from, filled with a
+// CV tab → style picker: a live thumbnail of each CV style (the same HTML the PDF is printed from, filled with a
 // sample CV). Click a card to choose it; "Preview" opens it full size.
 import { useMemo, useState } from 'react';
 import { Modal } from '@gatecrasher/design';
