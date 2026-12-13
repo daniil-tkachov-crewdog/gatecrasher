@@ -1,9 +1,9 @@
 // Landing page for the password reset email link: Supabase signs the user in from the link, then they set a new password here.
 import { useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Button, TextField } from '@gatecrasher/design';
 import { supabase } from '../../lib/supabase';
 import { useAuth } from './AuthProvider';
+import { AuthLayout } from './components/AuthLayout';
 
 export function ResetPasswordPage() {
   const { session, loading } = useAuth();
@@ -25,30 +25,30 @@ export function ResetPasswordPage() {
   };
 
   return (
-    <div className="auth-wrap">
-      <Link to="/" className="brand">Gatecrasher</Link>
-      <div className="gc-card auth-card">
-        <h1>Set a new password</h1>
-        {loading ? (
-          <p>Checking your reset link…</p>
-        ) : !session ? (
-          <>
-            <p>This reset link is invalid or has expired.</p>
-            <Link to="/sign-in" className="gc-btn gc-btn--primary" style={{ marginTop: 24, width: '100%' }}>Back to sign in</Link>
-          </>
-        ) : (
-          <>
-            <p>Choose a new password for your account.</p>
-            <form className="gc-stack" onSubmit={submit}>
-              <TextField label="New password" type="password" required minLength={6} value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="new-password" />
-              <TextField label="Confirm password" type="password" required minLength={6} value={confirm} onChange={(e) => setConfirm(e.target.value)} autoComplete="new-password" />
-              {error && <p className="gc-alert gc-alert--danger">{error}</p>}
-              <Button type="submit" variant="primary" disabled={busy} style={{ marginTop: 4 }}>{busy ? 'Please wait…' : 'Update password'}</Button>
-            </form>
-          </>
-        )}
-      </div>
-      <Link to="/" className="auth-back">Back to home</Link>
-    </div>
+    <AuthLayout>
+      <h1>Set a new password</h1>
+      {loading ? (
+        <p className="a-sub"><span className="l-dot" />Checking your reset link…</p>
+      ) : !session ? (
+        <>
+          <p className="a-sub">This reset link is invalid or has expired.</p>
+          <Link to="/sign-in" className="s-btn s-btn--dark s-btn--tall s-btn--block">Back to sign in</Link>
+        </>
+      ) : (
+        <>
+          <p className="a-sub">Choose a new password for your account.</p>
+          <form className="s-form" onSubmit={submit}>
+            <label className="s-field">New password
+              <input className="s-input" type="password" required minLength={6} value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="new-password" />
+            </label>
+            <label className="s-field">Confirm password
+              <input className="s-input" type="password" required minLength={6} value={confirm} onChange={(e) => setConfirm(e.target.value)} autoComplete="new-password" />
+            </label>
+            {error && <p className="s-alert s-alert--danger">{error}</p>}
+            <button type="submit" className="s-btn s-btn--dark s-btn--tall" disabled={busy} style={{ marginTop: 4 }}>{busy ? 'Please wait…' : 'Update password'}</button>
+          </form>
+        </>
+      )}
+    </AuthLayout>
   );
 }
