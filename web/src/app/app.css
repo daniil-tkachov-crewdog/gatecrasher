@@ -3,18 +3,21 @@
 .app-sidebar { position: sticky; top: 0; display: flex; flex-direction: column; gap: 4px; width: 232px; height: 100vh; flex-shrink: 0;
   padding: 24px 16px; border-right: 1px solid var(--border); background: var(--bg); }
 .app-sidebar nav { display: flex; flex-direction: column; gap: 4px; }
-.app-sidebar__brand { padding: 8px 12px 20px; }
+.app-sidebar__brand { padding: 8px 12px 24px; }
 .app-sidebar__user { margin-top: auto; display: flex; flex-direction: column; gap: 4px; }
 .app-user { color: var(--muted); font-size: 13px; padding: 12px 12px 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .app-signout { justify-content: flex-start; padding: 0 12px; color: var(--muted); }
 .app-signout:hover { color: var(--text); }
-.brand { font-weight: 700; font-size: 18px; letter-spacing: -.02em; }
+.brand { display: inline-flex; align-items: center; gap: 10px; font-weight: 700; font-size: 19px; letter-spacing: -.02em; }
+.brand::before { content: ''; width: 14px; height: 14px; flex-shrink: 0; background: var(--acc); border-radius: 3px; transform: rotate(45deg); }
 .nav-link { display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 0 12px; border-radius: var(--r-md); color: var(--muted); font-weight: 500; transition: background .15s, color .15s; }
 .nav-link:hover { background: var(--surface-2); color: var(--text); }
-.nav-link--active { background: var(--surface-2); color: var(--text); }
+.nav-link--active, .nav-link--active:hover { background: var(--primary); color: var(--primary-text); }
 .app-main { position: relative; flex: 1; min-width: 0; padding: 40px 48px 64px; }
-.token-counter { position: absolute; top: 12px; right: 16px; z-index: 5; padding: 4px 12px; border: 1px solid var(--border); border-radius: 999px;
+.token-counter { position: absolute; top: 16px; right: 20px; z-index: 5; display: inline-flex; align-items: center; gap: 8px; padding: 6px 12px; border: 1px solid var(--border); border-radius: 999px;
   background: var(--bg); color: var(--text); font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.token-counter::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--acc); }
+.token-counter--low::before { background: var(--danger); }
 .token-counter--low { color: var(--danger); border-color: color-mix(in srgb, var(--danger) 40%, transparent); }
 .account-field { display: flex; align-items: flex-end; gap: 12px; }
 .account-field > :first-child { flex: 1; min-width: 0; }
@@ -25,9 +28,9 @@
 /* Sign in */
 .auth-wrap { min-height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 48px 24px; }
 .auth-wrap > .brand { margin-bottom: 32px; }
-.auth-card { width: 100%; max-width: 400px; padding: 32px 28px; }
-.auth-card h1 { font-size: 24px; font-weight: 600; letter-spacing: -.02em; }
-.auth-card > p { color: var(--muted); margin: 4px 0 0; }
+.auth-card { width: 100%; max-width: 420px; padding: 36px 32px; box-shadow: 0 24px 60px rgb(10 10 10 / .06); }
+.auth-card h1 { font-family: var(--display); font-size: 36px; font-weight: 600; letter-spacing: -.04em; line-height: 1; }
+.auth-card > p { color: var(--muted); margin: 10px 0 0; font-size: 16px; }
 .auth-card form { margin-top: 24px; }
 .auth-link { align-self: flex-end; margin-top: -4px; padding: 0; border: 0; background: none; color: var(--muted); font: inherit; font-size: 14px; cursor: pointer; }
 .auth-link:hover { color: var(--text); text-decoration: underline; text-underline-offset: 3px; }
@@ -75,6 +78,8 @@
   .app-sidebar__brand, .app-sidebar__user { display: none; }
   .nav-link { flex: 1; min-width: 0; flex-direction: column; justify-content: center; gap: 2px; min-height: 52px; padding: 0 2px; font-size: 11px; }
   .nav-link span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .nav-link--active, .nav-link:hover { background: none; }
+  .nav-link--active, .nav-link--active:hover, .nav-link:hover { background: none; }
+  .nav-link--active { color: var(--text); }
+  .nav-link--active svg { color: var(--acc); }
   .app-main { flex: 1; padding: 48px 16px 28px; }
 }
