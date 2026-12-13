@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
+import { ThemeToggle } from '../../../lib/theme';
 
 type Key = 'how' | 'features' | 'pricing' | 'faq';
 
@@ -26,10 +27,12 @@ export function SiteHeader({ active }: { active?: Key }) {
           {LINKS.map(([label, href, key]) => <NavLink key={key} href={href} className={key === active ? 'is-active' : undefined}>{label}</NavLink>)}
         </nav>
         <div className="s-header__actions">
+          <ThemeToggle />
           <Link to="/sign-in" className="s-btn s-btn--ghost">Sign in</Link>
           <Link to="/app/dashboard" className="s-btn s-btn--dark">Get started free</Link>
         </div>
         <div className="s-header__mobile">
+          <ThemeToggle />
           <Link to="/app/dashboard" className="s-btn s-btn--dark">Get started</Link>
           <button type="button" className="s-iconbtn" aria-label="Menu" aria-expanded={menu} onClick={() => setMenu(!menu)}>
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round">

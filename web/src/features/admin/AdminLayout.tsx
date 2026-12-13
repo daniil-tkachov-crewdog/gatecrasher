@@ -1,6 +1,7 @@
 import { NavLink, Outlet, Link } from 'react-router-dom';
 import { Button, Icon, type IconName } from '@gatecrasher/design';
 import { AdminGate } from './AdminGate';
+import { ThemeToggle } from '../../lib/theme';
 
 const NAV: readonly (readonly [string, string, IconName])[] = [
   ['dashboard', 'Dashboard', 'dashboard'],
@@ -29,7 +30,7 @@ export function AdminLayout() {
               <Button variant="ghost" className="app-signout" onClick={signOut}>Sign out</Button>
             </div>
           </aside>
-          <main className="app-main"><div className="app-main__inner"><Outlet /></div></main>
+          <main className="app-main"><div className="app-topbar"><ThemeToggle /></div><div className="app-main__inner"><Outlet /></div></main>
         </div>
       )}
     </AdminGate>

@@ -2,6 +2,7 @@ import { NavLink, Outlet, Link } from 'react-router-dom';
 import { Button, Icon, type IconName } from '@gatecrasher/design';
 import { signOut, useAuth } from '../features/auth/AuthProvider';
 import { useAccount } from '../features/account/accountStore';
+import { ThemeToggle } from '../lib/theme';
 
 /** Tokens left; turns red at 15 or fewer. */
 const LOW_TOKENS = 15;
@@ -46,7 +47,7 @@ export function AppLayout() {
           <Button variant="ghost" className="app-signout" onClick={() => void signOut()}>Sign out</Button>
         </div>
       </aside>
-      <main className="app-main"><TokenCounter /><div className="app-main__inner"><Outlet /></div></main>
+      <main className="app-main"><div className="app-topbar"><ThemeToggle /><TokenCounter /></div><div className="app-main__inner"><Outlet /></div></main>
     </div>
   );
 }

@@ -3,6 +3,7 @@ import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { Button, TextField } from '@gatecrasher/design';
 import { adminApi, adminToken } from './adminApi';
+import { ThemeToggle } from '../../lib/theme';
 
 type State = 'checking' | 'signed-out' | 'signed-in';
 
@@ -44,6 +45,7 @@ function AdminLogin({ onSignedIn }: { onSignedIn: () => void }) {
 
   return (
     <div className="auth-wrap">
+      <div className="app-topbar"><ThemeToggle /></div>
       <Link to="/" className="brand">Gatecrasher</Link>
       <div className="gc-card auth-card">
         <h1>Admin</h1>

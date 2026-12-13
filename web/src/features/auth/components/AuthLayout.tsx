@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
+import { ThemeToggle } from '../../../lib/theme';
 
 const ROWS: [string, string, string, string][] = [
   ['Senior Product Designer', 'Lumen Labs', 'Applied', 'done'],
@@ -14,10 +15,13 @@ export function AuthLayout({ children }: { children: ReactNode }) {
       <div className="a-main">
         <div className="a-top">
           <Link to="/" className="s-logo">Gatecrasher</Link>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
           <Link to="/" className="a-back">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round"><path d="m15 6-6 6 6 6" /></svg>
             Back to home
           </Link>
+          <ThemeToggle />
+          </div>
         </div>
         <div className="a-center">
           <div className="a-box">
