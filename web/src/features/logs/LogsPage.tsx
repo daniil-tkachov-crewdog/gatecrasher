@@ -6,13 +6,15 @@ import { Button, ChoiceChips, Icon, PageHeader } from '@gatecrasher/design';
 import { LOG_TYPES, type LogType } from '@gatecrasher/scripts/contracts';
 import { LogItem, TYPE_STYLE } from './components/LogItem';
 import { useLogs } from './hooks/useLogs';
+import { fill, useLabels } from '../../lib/ui';
 
-const FILTERS: { value: LogType | ''; label: string }[] = [{ value: '', label: 'All types' }, ...LOG_TYPES.map((t) => ({ value: t, label: TYPE_STYLE[t].label }))];
 
 const TOP_THRESHOLD_PX = 40;
 const SHOW_TOP_BUTTON_PX = 400;
 
 export function LogsPage() {
+  const L = useLabels('logs');
+  const FILTERS: { value: LogType | ''; label: string }[] = [{ value: '', label: L.allTypes }, ...LOG_TYPES.map((t) => ({ value: t, label: L[TYPE_STYLE[t].label] }))];
   const [type, setType] = useState<LogType | ''>('');
   const { logs, hasMore, loading, loadingMore, loadMore, error } = useLogs(type || undefined);
   const newestFirst = useMemo(() => [...logs].reverse(), [logs]);
@@ -35,9 +37,9 @@ export function LogsPage() {
   return (
     <>
       <PageHeader
-        title="Logs"
-        description="Step-by-step history of searches, matches and applications."
-        actions={<span className="gc-text--muted">{logs.length} entries loaded</span>}
+        title={L.title}
+        description={L.description}
+        actions={<span className="gc-text--muted">{fill(L.loaded, { n: logs.length })}</span>}
       />
       <div className="gc-toolbar">
         <ChoiceChips<LogType | ''> scroll options={FILTERS} value={type} onChange={setType} />
@@ -46,14 +48,14 @@ export function LogsPage() {
       <ol className="gc-log-list">
         {newestFirst.map((l) => <LogItem key={l.id} entry={l} />)}
       </ol>
-      {!loading && !logs.length && !error && <p className="gc-empty">No logs yet.</p>}
+      {!loading && !logs.length && !error && <p className="gc-empty">{L.empty}</p>}
       {hasMore && (
         <div className="gc-load-more">
-          <Button disabled={loadingMore} onClick={() => void loadMore()}>{loadingMore ? 'Loading…' : 'Load older logs'}</Button>
+          <Button disabled={loadingMore} onClick={() => void loadMore()}>{loadingMore ? L.loading : L.loadMore}</Button>
         </div>
       )}
       {showTop && (
-        <button type="button" className="gc-back-top" title="Back to top" aria-label="Back to top" onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}><Icon name="up" /></button>
+        <button type="button" className="gc-back-top" title={L.backTop} aria-label={L.backTop} onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}><Icon name="up" /></button>
       )}
     </>
   );

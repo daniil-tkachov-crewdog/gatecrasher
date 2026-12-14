@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import type { LogEntry } from '@gatecrasher/scripts/contracts';
 import { api } from '../../../lib/api';
+import { useLabels } from '../../../lib/ui';
 
 const POLL_MS = 2000;
 const isStep = (e: LogEntry) =>
@@ -17,6 +18,7 @@ function icon(e: LogEntry): string {
 
 export function StepLog() {
   const [lines, setLines] = useState<LogEntry[]>([]);
+  const L = useLabels('dashboard');
 
   useEffect(() => {
     const load = () =>
@@ -32,8 +34,8 @@ export function StepLog() {
 
   return (
     <div className="gc-stack" style={{ gap: 4 }}>
-      <strong>Workflow progress</strong>
-      {lines.length === 0 && <div className="gc-text--muted">Starting…</div>}
+      <strong>{L.progress}</strong>
+      {lines.length === 0 && <div className="gc-text--muted">{L.starting}</div>}
       {lines.map((e) => (
         <div key={e.id} style={{ display: 'flex', gap: 8, fontSize: 13 }}>
           <span style={{ width: 14, textAlign: 'center' }}>{icon(e)}</span>

@@ -6,6 +6,7 @@ import { Button, Icon, Modal, PageHeader } from '@gatecrasher/design';
 import { JOB_SOURCE_OPTIONS, type DbEntry, type DbEntryInput, type DbState, type JobSource } from '@gatecrasher/scripts/contracts';
 import { api } from '../../lib/api';
 import { AddSourcesModal } from './components/AddSourcesModal';
+import { fill, useLabels } from '../../lib/ui';
 
 type Filter = JobSource | 'all';
 const POLL_MS = 3000;
@@ -28,6 +29,7 @@ export function DatabasePage() {
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [adding, setAdding] = useState(false);
   const [jobsOf, setJobsOf] = useState<DbEntry | null>(null);
+  const L = useLabels('database');
 
   const apply = useCallback(async (p: Promise<DbState>) => {
     try {
@@ -71,7 +73,7 @@ export function DatabasePage() {
     });
 
   const remove = async () => {
-    if (!confirm(`Delete ${chosen.length} ${chosen.length === 1 ? 'entry' : 'entries'} from the database?`)) return;
+    if (!confirm(fill(chosen.length === 1 ? L.confirmDeleteOne : L.confirmDeleteMany, { n: chosen.length }))) return;
     await apply(api.database.remove(chosen.map((e) => e.id)));
     setSelected(new Set());
   };
@@ -83,22 +85,22 @@ export function DatabasePage() {
 
   return (
     <>
-      <PageHeader title="Database" description="Verified websites where the app looks for jobs." actions={<span className="gc-text--muted">{rows.length} entries</span>} />
+      <PageHeader title={L.title} description={L.description} actions={<span className="gc-text--muted">{fill(L.entries, { n: rows.length })}</span>} />
 
       <div className="gc-row gc-toolbar">
-        <select className="gc-select" aria-label="Type filter" value={filter} onChange={(e) => setFilter(e.target.value as Filter)}>
-          <option value="all">All types</option>
+        <select className="gc-select" aria-label={L.typeFilter} value={filter} onChange={(e) => setFilter(e.target.value as Filter)}>
+          <option value="all">{L.allTypes}</option>
           {JOB_SOURCE_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
         </select>
         <span style={{ flex: 1 }} />
         <Button disabled={!state.entries.length || busy} onClick={() => void apply(api.database.sync())}>
-          <Icon name="sync" />{busy ? `Syncing (${state.syncing.length})…` : 'Sync'}
+          <Icon name="sync" />{busy ? fill(L.syncing, { n: state.syncing.length }) : L.sync}
         </Button>
         <Button disabled={!chosen.length} onClick={() => void apply(api.database.setFrozen(chosen.map((e) => e.id), !allFrozen))}>
-          {allFrozen ? 'Unfreeze' : 'Freeze'}
+          {allFrozen ? L.unfreeze : L.freeze}
         </Button>
-        <Button variant="danger" disabled={!chosen.length} onClick={() => void remove()}>Delete</Button>
-        <Button variant="primary" onClick={() => setAdding(true)}><Icon name="plus" />Add</Button>
+        <Button variant="danger" disabled={!chosen.length} onClick={() => void remove()}>{L.delete}</Button>
+        <Button variant="primary" onClick={() => setAdding(true)}><Icon name="plus" />{L.add}</Button>
       </div>
 
       {error && <div className="gc-alert gc-alert--danger" style={{ marginBottom: 16 }}>{error}</div>}
@@ -108,32 +110,32 @@ export function DatabasePage() {
           <thead>
             <tr>
               <th style={{ width: 56 }}>
-                <input type="checkbox" aria-label="Select all" checked={allTicked} disabled={!rows.length} onChange={() => setSelected(allTicked ? new Set() : new Set(rows.map((r) => r.id)))} />
+                <input type="checkbox" aria-label={L.selectAll} checked={allTicked} disabled={!rows.length} onChange={() => setSelected(allTicked ? new Set() : new Set(rows.map((r) => r.id)))} />
               </th>
-              <th>Name</th>
-              <th>Website</th>
-              <th>Career page</th>
-              <th style={{ width: 130 }}>Jobs</th>
-              <th style={{ width: 130 }}>Date added</th>
+              <th>{L.colName}</th>
+              <th>{L.colWebsite}</th>
+              <th>{L.colCareer}</th>
+              <th style={{ width: 130 }}>{L.colJobs}</th>
+              <th style={{ width: 130 }}>{L.colAdded}</th>
             </tr>
           </thead>
           <tbody>
             {rows.map((e) => (
               <tr key={e.id} className={`${e.frozen ? 'gc-row--frozen' : ''} ${selected.has(e.id) ? 'gc-row--selected' : ''}`}>
                 <td><input type="checkbox" aria-label={`Select ${e.name}`} checked={selected.has(e.id)} onChange={() => toggle(e.id)} /></td>
-                <td title={e.name} style={{ fontWeight: 500 }}>{e.name}{e.frozen && <span className="gc-muted" style={{ fontWeight: 400 }}> · frozen</span>}</td>
+                <td title={e.name} style={{ fontWeight: 500 }}>{e.name}{e.frozen && <span className="gc-muted" style={{ fontWeight: 400 }}> · {L.frozen}</span>}</td>
                 <td><LinkCell url={`https://${e.domain}`} /></td>
                 <td><LinkCell url={e.careersUrl} /></td>
                 <td>
                   {active.has(e.id) ? (
-                    <span className="gc-text--muted">Scraping…</span>
+                    <span className="gc-text--muted">{L.scraping}</span>
                   ) : syncing.has(e.id) ? (
-                    <span className="gc-text--muted">Queued</span>
+                    <span className="gc-text--muted">{L.queued}</span>
                   ) : e.lastError && !e.jobs.length ? (
-                    <span className="gc-text--danger" title={e.lastError}>Failed</span>
+                    <span className="gc-text--danger" title={e.lastError}>{L.failed}</span>
                   ) : (
                     <button type="button" className="gc-link-btn" disabled={!e.jobs.length} onClick={() => setJobsOf(e)}>
-                      {e.jobs.length} {e.jobs.length === 1 ? 'link' : 'links'}
+                      {fill(e.jobs.length === 1 ? L.linkOne : L.linkMany, { n: e.jobs.length })}
                     </button>
                   )}
                 </td>
@@ -141,7 +143,7 @@ export function DatabasePage() {
               </tr>
             ))}
             {loaded && !rows.length && (
-              <tr><td colSpan={6} className="gc-empty">Nothing here yet. Click "Add" to add websites.</td></tr>
+              <tr><td colSpan={6} className="gc-empty">{L.empty}</td></tr>
             )}
           </tbody>
         </table>
@@ -150,7 +152,7 @@ export function DatabasePage() {
       {adding && <AddSourcesModal defaultType={filter === 'all' ? 'companies' : filter} onClose={() => setAdding(false)} onAdd={add} />}
 
       {jobsOf && (
-        <Modal title={`${jobsOf.name}: ${jobsOf.jobs.length} links`} onClose={() => setJobsOf(null)} wide>
+        <Modal title={fill(L.jobsTitle, { name: jobsOf.name, n: jobsOf.jobs.length })} onClose={() => setJobsOf(null)} wide>
           <ol className="gc-link-list">
             {jobsOf.jobs.map((url) => <li key={url}><LinkCell url={url} /></li>)}
           </ol>

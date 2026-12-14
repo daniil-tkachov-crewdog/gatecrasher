@@ -3,11 +3,13 @@ import { useEffect, useState } from 'react';
 import { EmptyState, Modal } from '@gatecrasher/design';
 import type { CvFile } from '@gatecrasher/scripts/contracts';
 import { api } from '../../../lib/api';
+import { useLabels } from '../../../lib/ui';
 
 const when = (ms: number) => new Date(ms).toLocaleString();
 
 export function SavedCvs() {
   const [cvs, setCvs] = useState<CvFile[] | null>(null);
+  const L = useLabels('cv');
   const [error, setError] = useState<string | null>(null);
   const [openCv, setOpenCv] = useState<{ file: CvFile; url?: string; error?: string } | null>(null);
 
@@ -20,21 +22,21 @@ export function SavedCvs() {
     try {
       setOpenCv({ file, url: (await api.account.cvUrl(file.id)).url });
     } catch (e) {
-      setOpenCv({ file, error: e instanceof Error ? e.message : 'Could not open the file.' });
+      setOpenCv({ file, error: e instanceof Error ? e.message : L.openError });
     }
   };
 
   if (error) return <p className="gc-error-text">{error}</p>;
-  if (cvs === null) return <EmptyState>Loading…</EmptyState>;
+  if (cvs === null) return <EmptyState>{L.loading}</EmptyState>;
 
   return (
     <>
       {cvs.length === 0 ? (
-        <div className="gc-card gc-muted">No CVs saved yet.</div>
+        <div className="gc-card gc-muted">{L.noCvs}</div>
       ) : (
         <div className="gc-table-wrap gc-table-scroll">
           <table className="gc-table" style={{ minWidth: 560 }}>
-            <thead><tr><th>CV file</th><th>Job description</th><th>Created</th></tr></thead>
+            <thead><tr><th>{L.colFile}</th><th>{L.colJob}</th><th>{L.colCreated}</th></tr></thead>
             <tbody>
               {cvs.map((f) => (
                 <tr key={f.id}>
@@ -53,16 +55,16 @@ export function SavedCvs() {
           title={openCv.file.fileName}
           onClose={() => setOpenCv(null)}
           wide
-          footer={openCv.url && <a className="gc-btn" href={openCv.url} target="_blank" rel="noopener noreferrer">Open in new tab</a>}
+          footer={openCv.url && <a className="gc-btn" href={openCv.url} target="_blank" rel="noopener noreferrer">{L.openNewTab}</a>}
         >
           {openCv.error ? (
             <p className="gc-error-text">{openCv.error}</p>
           ) : openCv.url && /\.docx$/i.test(openCv.file.fileName) ? (
-            <p className="gc-muted">DOCX files can't be previewed here. Use "Open in new tab" to download it.</p>
+            <p className="gc-muted">{L.docxNoPreview}</p>
           ) : openCv.url ? (
             <iframe className="gc-pdf-frame" src={openCv.url} title={openCv.file.fileName} />
           ) : (
-            <EmptyState>Loading…</EmptyState>
+            <EmptyState>{L.loading}</EmptyState>
           )}
         </Modal>
       )}

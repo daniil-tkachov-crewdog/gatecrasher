@@ -2,6 +2,7 @@
 // over (captcha, login, a stuck form). Input is sent in order; mouse moves only while a button is held (drag).
 import { useRef, type CSSProperties, type KeyboardEvent, type MouseEvent, type WheelEvent } from 'react';
 import { api, type BrowserInput } from '../../../lib/api';
+import { useLabels } from '../../../lib/ui';
 
 const VIEW_W = 1280;
 const VIEW_H = 900;
@@ -27,6 +28,7 @@ const box: CSSProperties = {
 
 export function LiveView({ frame, connected }: { frame: string | null; connected: boolean }) {
   const ref = useRef<HTMLDivElement>(null);
+  const L = useLabels('browser');
   const down = useRef(false);
   const lastMove = useRef(0);
   const wheel = useRef({ dx: 0, dy: 0, x: 0, y: 0, timer: 0 });
@@ -93,7 +95,7 @@ export function LiveView({ frame, connected }: { frame: string | null; connected
         <img src={frame} alt="" draggable={false} style={{ display: 'block', width: '100%', height: '100%', userSelect: 'none' }} />
       ) : (
         <div className="gc-muted" style={{ height: '100%', display: 'grid', placeItems: 'center' }}>
-          {connected ? 'Opening the browser…' : 'Connecting…'}
+          {connected ? L.opening : L.connecting}
         </div>
       )}
     </div>

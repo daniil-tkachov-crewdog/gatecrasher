@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, type DragEvent } from 'react';
 import { Icon } from '@gatecrasher/design';
 import type { CvFile } from '@gatecrasher/scripts/contracts';
 import { api } from '../../../lib/api';
+import { fill, useLabels } from '../../../lib/ui';
 
 const ACCEPT = '.pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document';
 const isAllowed = (f: File) => /\.(pdf|docx)$/i.test(f.name);
@@ -14,6 +15,7 @@ export function CvUpload({ onSaved }: { onSaved: () => void }) {
   const [warning, setWarning] = useState<string | null>(null);
   const [current, setCurrent] = useState<CvFile | null>(null);
   const [saving, setSaving] = useState(false);
+  const L = useLabels('cv');
 
   useEffect(() => {
     api.cv.uploaded().then(setCurrent, () => setCurrent(null));
@@ -22,7 +24,7 @@ export function CvUpload({ onSaved }: { onSaved: () => void }) {
   const upload = async (f: File | undefined) => {
     if (!f || saving) return;
     if (!isAllowed(f)) {
-      setError('Only PDF or DOCX files are allowed.');
+      setError(L.onlyPdfDocx);
       return;
     }
     setSaving(true);
@@ -31,10 +33,10 @@ export function CvUpload({ onSaved }: { onSaved: () => void }) {
     try {
       const saved = await api.cv.upload(f);
       setCurrent(saved);
-      if (!saved.hasText) setWarning('No text could be read from this file, so it cannot be customised. Use a PDF with selectable text or a DOCX.');
+      if (!saved.hasText) setWarning(L.noText);
       onSaved();
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Could not upload the CV.');
+      setError(e instanceof Error ? e.message : L.uploadError);
     } finally {
       setSaving(false);
       if (input.current) input.current.value = '';
@@ -59,8 +61,8 @@ export function CvUpload({ onSaved }: { onSaved: () => void }) {
         onDrop={onDrop}
       >
         <Icon name="file" size={28} />
-        <span>{saving ? 'Uploading…' : current ? `Your CV: ${current.fileName}` : 'Drop your CV here or click to browse'}</span>
-        <span className="gc-muted">{current ? 'Drop or click to replace it · PDF or DOCX' : 'PDF or DOCX'}</span>
+        <span>{saving ? L.uploading : current ? fill(L.yourCv, { file: current.fileName }) : L.drop}</span>
+        <span className="gc-muted">{current ? L.replaceHint : L.formats}</span>
       </div>
       <input ref={input} type="file" accept={ACCEPT} hidden onChange={(e) => void upload(e.target.files?.[0])} />
       {error && <span className="gc-error-text">{error}</span>}

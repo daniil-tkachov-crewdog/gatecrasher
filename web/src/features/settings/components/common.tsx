@@ -10,11 +10,11 @@ export function Hint({ children }: { children: ReactNode }) {
   return <span className="gc-hint">{children}</span>;
 }
 
-export function SaveBar({ saving, disabled, onSave, label = 'Save', error }: { saving: boolean; disabled?: boolean; onSave: () => void; label?: string; error?: string | null }) {
+export function SaveBar({ saving, disabled, onSave, label = 'Save', savingLabel = 'Saving…', error }: { saving: boolean; disabled?: boolean; onSave: () => void; label?: string; savingLabel?: string; error?: string | null }) {
   return (
     <div className="gc-row" style={{ justifyContent: 'flex-end' }}>
       {error && <span className="gc-error-text">{error}</span>}
-      <Button variant="primary" onClick={onSave} disabled={saving || disabled}>{saving ? 'Saving…' : label}</Button>
+      <Button variant="primary" onClick={onSave} disabled={saving || disabled}>{saving ? savingLabel : label}</Button>
     </div>
   );
 }

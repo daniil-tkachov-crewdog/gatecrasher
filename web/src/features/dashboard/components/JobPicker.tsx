@@ -3,10 +3,12 @@
 import { useState } from 'react';
 import { Button } from '@gatecrasher/design';
 import type { FoundJob } from '../../../lib/api';
+import { fill, useLabels } from '../../../lib/ui';
 
 export function JobPicker({ jobs, onSubmit }: { jobs: FoundJob[]; onSubmit: (urls: string[]) => void }) {
   const [ticked, setTicked] = useState<Set<string>>(() => new Set(jobs.map((j) => j.url)));
   const [sent, setSent] = useState(false);
+  const L = useLabels('dashboard');
   const toggle = (url: string) =>
     setTicked((t) => {
       const n = new Set(t);
@@ -19,9 +21,9 @@ export function JobPicker({ jobs, onSubmit }: { jobs: FoundJob[]; onSubmit: (url
   return (
     <div className="gc-stack" style={{ gap: 8 }}>
       <div className="gc-row" style={{ alignItems: 'center' }}>
-        <strong>Choose the jobs to apply to ({ticked.size}/{jobs.length})</strong>
+        <strong>{fill(L.pickTitle, { n: ticked.size, total: jobs.length })}</strong>
         <span style={{ flex: 1 }} />
-        <Button onClick={() => setTicked(all ? new Set() : new Set(jobs.map((j) => j.url)))}>{all ? 'Untick all' : 'Tick all'}</Button>
+        <Button onClick={() => setTicked(all ? new Set() : new Set(jobs.map((j) => j.url)))}>{all ? L.untickAll : L.tickAll}</Button>
       </div>
       <div className="gc-stack" style={{ gap: 4, maxHeight: 360, overflowY: 'auto' }}>
         {jobs.map((j) => (
@@ -39,7 +41,7 @@ export function JobPicker({ jobs, onSubmit }: { jobs: FoundJob[]; onSubmit: (url
       </div>
       <div className="gc-row">
         <Button variant="primary" disabled={sent} onClick={() => { setSent(true); onSubmit([...ticked]); }}>
-          Apply to {ticked.size} job{ticked.size === 1 ? '' : 's'}
+          {fill(ticked.size === 1 ? L.applyOne : L.applyMany, { n: ticked.size })}
         </Button>
       </div>
     </div>

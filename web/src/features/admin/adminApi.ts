@@ -56,6 +56,8 @@ export interface AdminAiInfo extends AdminAiKeyInfo {
   models: string[];
 }
 
+import type { UiConfig, UiPageId } from '@gatecrasher/scripts/contracts';
+
 const put = <T>(path: string, body: unknown) => call<T>(path, { method: 'PUT', body: JSON.stringify(body) });
 
 export const adminApi = {
@@ -69,4 +71,8 @@ export const adminApi = {
   saveStepSettings: <T>(step: string, value: T) => put<T>(`/workflow/${step}/settings`, value),
   stepScripts: (step: string) => call<StepScript[]>(`/workflow/${step}/scripts`),
   saveStepScript: (step: string, path: string, code: string) => put<StepScript[]>(`/workflow/${step}/scripts`, { path, code }),
+  /** Admin → UI: the whole website config. */
+  ui: () => call<UiConfig>('/ui'),
+  /** Saves one page. content undefined = keep the saved content, null = back to the defaults. */
+  saveUiPage: (id: UiPageId, page: { hidden: boolean; content?: unknown }) => put<UiConfig>(`/ui/pages/${id}`, page),
 };

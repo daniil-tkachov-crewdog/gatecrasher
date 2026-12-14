@@ -4,9 +4,11 @@ import { Link, useNavigate } from 'react-router-dom';
 import { supabase } from '../../lib/supabase';
 import { useAuth } from './AuthProvider';
 import { AuthLayout } from './components/AuthLayout';
+import { useLabels } from '../../lib/ui';
 
 export function ResetPasswordPage() {
   const { session, loading } = useAuth();
+  const L = useLabels('resetPassword');
   const navigate = useNavigate();
   const [password, setPassword] = useState('');
   const [confirm, setConfirm] = useState('');
@@ -15,7 +17,7 @@ export function ResetPasswordPage() {
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
-    if (password !== confirm) return setError('Passwords do not match.');
+    if (password !== confirm) return setError(L.mismatch);
     setBusy(true);
     setError(null);
     const { error } = await supabase.auth.updateUser({ password });
@@ -26,26 +28,26 @@ export function ResetPasswordPage() {
 
   return (
     <AuthLayout>
-      <h1>Set a new password</h1>
+      <h1>{L.title}</h1>
       {loading ? (
-        <p className="a-sub"><span className="l-dot" />Checking your reset link…</p>
+        <p className="a-sub"><span className="l-dot" />{L.checking}</p>
       ) : !session ? (
         <>
-          <p className="a-sub">This reset link is invalid or has expired.</p>
-          <Link to="/sign-in" className="s-btn s-btn--dark s-btn--tall s-btn--block">Back to sign in</Link>
+          <p className="a-sub">{L.invalid}</p>
+          <Link to="/sign-in" className="s-btn s-btn--dark s-btn--tall s-btn--block">{L.backToSignIn}</Link>
         </>
       ) : (
         <>
-          <p className="a-sub">Choose a new password for your account.</p>
+          <p className="a-sub">{L.sub}</p>
           <form className="s-form" onSubmit={submit}>
-            <label className="s-field">New password
+            <label className="s-field">{L.newPassword}
               <input className="s-input" type="password" required minLength={6} value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="new-password" />
             </label>
-            <label className="s-field">Confirm password
+            <label className="s-field">{L.confirmPassword}
               <input className="s-input" type="password" required minLength={6} value={confirm} onChange={(e) => setConfirm(e.target.value)} autoComplete="new-password" />
             </label>
             {error && <p className="s-alert s-alert--danger">{error}</p>}
-            <button type="submit" className="s-btn s-btn--dark s-btn--tall" disabled={busy} style={{ marginTop: 4 }}>{busy ? 'Please wait…' : 'Update password'}</button>
+            <button type="submit" className="s-btn s-btn--dark s-btn--tall" disabled={busy} style={{ marginTop: 4 }}>{busy ? L.wait : L.submit}</button>
           </form>
         </>
       )}

@@ -1,61 +1,26 @@
 import { useState } from 'react';
+import { fill, usePricing } from '../../../lib/ui';
 
-// Token model: 1 token = 1 full application (job search, tailored CV, form filling and submission).
+// Plans and the custom-token card come from Admin → UI → Pricing. 1 token = 1 full application.
 // Not wired to a payment provider yet.
-const TOKEN_PRICE = 0.25;
-const MIN_TOKENS = 20;
-const QUICK_AMOUNTS = [20, 50, 100, 200, 500];
-
-interface Plan {
-  name: string;
-  tagline: string;
-  price: string;
-  per: string;
-  note: string;
-  cta: string;
-  featured?: boolean;
-  features: string[];
-}
-
-const PLANS: Plan[] = [
-  {
-    name: 'Free',
-    tagline: 'Try Gatecrasher on a few roles.',
-    price: '£0',
-    per: 'forever',
-    note: 'No card required',
-    cta: 'Start for free',
-    features: ['3 tokens per month', '1 token = 1 full application', 'Tokens reset every month'],
-  },
-  {
-    name: 'Pro',
-    tagline: 'For an active job search.',
-    price: '£39',
-    per: '/ month',
-    note: '£0.195 per token · cancel any time',
-    cta: 'Choose Pro',
-    featured: true,
-    features: ['200 tokens per month', '1 token = 1 full application', 'Tokens reset every month', 'Best price per token'],
-  },
-];
-
-const gbp = (n: number) => `£${n.toFixed(2)}`;
-
 export function PricingPlans({ headingLevel = 'h2' }: { headingLevel?: 'h2' | 'h3' }) {
-  const [tokens, setTokens] = useState(100);
+  const p = usePricing();
+  const min = p.minTokens;
+  const [tokens, setTokens] = useState(Math.max(100, min));
   const [picked, setPicked] = useState<string | null>(null);
-  const valid = Number.isInteger(tokens) && tokens >= MIN_TOKENS;
-  const base = Number.isInteger(tokens) ? tokens : MIN_TOKENS;
+  const valid = Number.isInteger(tokens) && tokens >= min;
+  const base = Number.isInteger(tokens) ? tokens : min;
+  const money = (n: number) => `${p.currency}${n.toFixed(2)}`;
   const H = headingLevel;
 
   return (
     <>
       <div className="p-plans">
-        {PLANS.map((plan) => (
-          <div key={plan.name} className={`s-card p-plan${plan.featured ? ' s-card--dark' : ''}`}>
+        {p.plans.map((plan) => (
+          <div key={plan.id} className={`s-card p-plan${plan.featured ? ' s-card--dark' : ''}`}>
             <div className="p-plan__head">
               <H>{plan.name}</H>
-              {plan.featured && <span className="p-plan__badge">Most popular</span>}
+              {plan.badge && <span className="p-plan__badge">{plan.badge}</span>}
             </div>
             <p className="p-plan__tagline">{plan.tagline}</p>
             <div className="p-plan__price">
@@ -63,59 +28,63 @@ export function PricingPlans({ headingLevel = 'h2' }: { headingLevel?: 'h2' | 'h
               <span className="p-plan__per">{plan.per}</span>
             </div>
             <p className="p-plan__note">{plan.note}</p>
-            <button type="button" className={`s-btn s-btn--block ${plan.featured ? 's-btn--acc' : ''}`} onClick={() => setPicked(plan.name)}>
-              {plan.cta}
-            </button>
+            {plan.cta && (
+              <button type="button" className={`s-btn s-btn--block ${plan.featured ? 's-btn--acc' : ''}`} onClick={() => setPicked(plan.name)}>
+                {plan.cta}
+              </button>
+            )}
             <ul className="p-plan__features">
-              {plan.features.map((f) => <li key={f}>{f}</li>)}
+              {plan.features.map((f, i) => <li key={i}>{f}</li>)}
             </ul>
           </div>
         ))}
 
-        <div className="s-card p-plan">
-          <div className="p-plan__head"><H>Custom tokens</H></div>
-          <p className="p-plan__tagline">Pay once, use whenever you need.</p>
-          <div className="p-plan__price">
-            <span className="p-plan__amount">{valid ? gbp(tokens * TOKEN_PRICE) : '—'}</span>
-            <span className="p-plan__per">one-time</span>
-          </div>
-          <p className="p-plan__note">{gbp(TOKEN_PRICE)} per token · minimum {MIN_TOKENS} ({gbp(MIN_TOKENS * TOKEN_PRICE)})</p>
-          <label className="p-tokens">
-            <span>Tokens</span>
-            <div className="p-stepper">
-              <button type="button" className="s-iconbtn" aria-label="Fewer tokens" onClick={() => setTokens(Math.max(MIN_TOKENS, base - 10))}>−</button>
-              <input
-                className={valid ? undefined : 'is-invalid'}
-                type="number"
-                min={MIN_TOKENS}
-                step={1}
-                value={Number.isNaN(tokens) ? '' : tokens}
-                onChange={(e) => setTokens(e.target.valueAsNumber)}
-              />
-              <button type="button" className="s-iconbtn" aria-label="More tokens" onClick={() => setTokens(base + 10)}>+</button>
+        {p.customEnabled && (
+          <div className="s-card p-plan">
+            <div className="p-plan__head"><H>{p.customName}</H></div>
+            <p className="p-plan__tagline">{p.customTagline}</p>
+            <div className="p-plan__price">
+              <span className="p-plan__amount">{valid ? money(tokens * p.tokenPrice) : '—'}</span>
+              <span className="p-plan__per">{p.customPer}</span>
             </div>
-          </label>
-          <div className="p-quick">
-            {QUICK_AMOUNTS.map((n) => (
-              <button key={n} type="button" className={`s-chip${tokens === n ? ' s-chip--on' : ''}`} onClick={() => setTokens(n)}>{n}</button>
-            ))}
+            <p className="p-plan__note">{fill(p.customNote, { price: money(p.tokenPrice), min, minPrice: money(min * p.tokenPrice) })}</p>
+            <label className="p-tokens">
+              <span>{p.tokensLabel}</span>
+              <div className="p-stepper">
+                <button type="button" className="s-iconbtn" aria-label="Fewer tokens" onClick={() => setTokens(Math.max(min, base - 10))}>−</button>
+                <input
+                  className={valid ? undefined : 'is-invalid'}
+                  type="number"
+                  min={min}
+                  step={1}
+                  value={Number.isNaN(tokens) ? '' : tokens}
+                  onChange={(e) => setTokens(e.target.valueAsNumber)}
+                />
+                <button type="button" className="s-iconbtn" aria-label="More tokens" onClick={() => setTokens(base + 10)}>+</button>
+              </div>
+            </label>
+            {p.quickAmounts.length > 0 && (
+              <div className="p-quick">
+                {p.quickAmounts.map((n) => (
+                  <button key={n} type="button" className={`s-chip${tokens === n ? ' s-chip--on' : ''}`} onClick={() => setTokens(n)}>{n}</button>
+                ))}
+              </div>
+            )}
+            {!valid && <p className="p-error">{fill(p.minError, { min })}</p>}
+            <button type="button" className="s-btn s-btn--block p-buy" disabled={!valid} onClick={() => setPicked(`${tokens} ${p.tokensLabel.toLowerCase()}`)}>
+              {valid ? fill(p.buyLabel, { n: tokens }) : p.buyFallback}
+            </button>
+            <ul className="p-plan__features">
+              {p.customFeatures.map((f, i) => <li key={i}>{f}</li>)}
+            </ul>
           </div>
-          {!valid && <p className="p-error">Minimum {MIN_TOKENS} tokens, whole numbers only.</p>}
-          <button type="button" className="s-btn s-btn--block p-buy" disabled={!valid} onClick={() => setPicked(`${tokens} tokens`)}>
-            Buy {valid ? `${tokens} tokens` : 'tokens'}
-          </button>
-          <ul className="p-plan__features">
-            <li>1 token = 1 full application</li>
-            <li>Tokens kept until spent</li>
-            <li>No subscription</li>
-          </ul>
-        </div>
+        )}
       </div>
 
-      {picked && (
+      {picked && p.notice && (
         <div className="p-note" role="status">
           <span className="l-dot" />
-          <span>Payments aren't live yet — {picked} will be available soon.</span>
+          <span>{fill(p.notice, { item: picked })}</span>
         </div>
       )}
     </>

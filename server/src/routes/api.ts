@@ -8,6 +8,8 @@ import { logsRoutes } from './logs.js';
 import { workflowRoutes } from './workflow.js';
 import { browserRoutes } from './browser.js';
 import { adminRoutes } from './admin.js';
+import { uiConfig } from '../lib/admin-store.js';
+import { uiBlockedBy } from '@gatecrasher/scripts/contracts';
 
 /** All backend endpoints live under /api. Pipeline routes (job search, CV, applications) go here. */
 export const apiRoutes: FastifyPluginAsync = async (app) => {
@@ -18,6 +20,20 @@ export const apiRoutes: FastifyPluginAsync = async (app) => {
   });
 
   app.get('/health', async () => ({ status: 'ok' }));
+
+  // Admin → UI: the website's page content and hidden pages (public, no sign-in).
+  app.get('/ui', async (_req, reply) => {
+    reply.header('Cache-Control', 'no-cache');
+    return uiConfig(app.supabase ?? undefined);
+  });
+
+  // A page hidden in Admin → UI is unreachable: its API routes answer 404 whoever calls them.
+  app.addHook('onRequest', async (req, reply) => {
+    const path = (req.url.split('?')[0] ?? '').replace(/^\/api/, '');
+    if (path === '/ui' || path.startsWith('/admin')) return;
+    const { hidden } = await uiConfig(app.supabase ?? undefined);
+    if (hidden.length && uiBlockedBy(hidden, req.method, path)) return void reply.code(404).send({ error: 'This page is not available' });
+  });
 
   app.get('/me', { preHandler: app.requireAuth }, async (req) => req.user);
 

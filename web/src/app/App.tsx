@@ -3,6 +3,7 @@ import { RouterProvider } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import { AuthProvider } from '../features/auth/AuthProvider';
 import { router } from './router';
+import { UiProvider } from '../lib/ui';
 
 export function App() {
   // Fallback: whenever Supabase reports a password-recovery sign-in, send the user to set a new password.
@@ -15,7 +16,9 @@ export function App() {
 
   return (
     <AuthProvider>
-      <RouterProvider router={router} />
+      <UiProvider>
+        <RouterProvider router={router} />
+      </UiProvider>
     </AuthProvider>
   );
 }

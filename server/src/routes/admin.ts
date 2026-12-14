@@ -5,7 +5,8 @@ import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify';
 import { checkAiKey, checkGeminiKey, maskSecret, type AiConnectionStatus } from '@gatecrasher/scripts/shared';
 import { GEMINI_MODELS, WEB_SEARCH_MODELS } from '@gatecrasher/scripts/contracts';
 import { config } from '../config.js';
-import { ADMIN_STEPS, STEP_SCRIPTS, getStepScripts, getStepSettings, saveStepScript, saveStepSettings, type AdminStep } from '../lib/admin-store.js';
+import { ADMIN_STEPS, STEP_SCRIPTS, getStepScripts, getStepSettings, saveStepScript, saveStepSettings, saveUiPage, uiConfig, type AdminStep } from '../lib/admin-store.js';
+import { UI_PAGE_IDS, type UiPageId } from '@gatecrasher/scripts/contracts';
 
 const TOKEN_TTL_MS = 12 * 60 * 60 * 1000;
 
@@ -133,6 +134,16 @@ export const adminRoutes: FastifyPluginAsync = async (app) => {
     const { path = '', code } = req.body ?? {};
     if (!STEP_SCRIPTS[step].includes(path) || typeof code !== 'string') return reply.code(400).send({ error: 'Invalid script' });
     return saveStepScript(app.supabase!, step, path, code);
+  });
+
+  // Admin → UI: the whole website config, and saving one page (hidden flag + content; content null = defaults).
+  app.get('/ui', { preHandler: requireAdmin }, async () => uiConfig(app.supabase ?? undefined));
+
+  app.put<{ Params: { id: string }; Body: { hidden?: boolean; content?: unknown } }>('/ui/pages/:id', { preHandler: requireAdmin, bodyLimit: 2 * 1024 * 1024 }, async (req, reply) => {
+    if (!app.supabase) return reply.code(503).send({ error: 'Supabase is not configured on the server' });
+    const id = req.params.id as UiPageId;
+    if (!UI_PAGE_IDS.includes(id)) return reply.code(404).send({ error: 'Unknown page' });
+    return saveUiPage(app.supabase, id, req.body ?? {});
   });
 
   app.get('/users', { preHandler: requireAdmin }, async (_req, reply) => {

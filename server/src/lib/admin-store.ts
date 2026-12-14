@@ -3,7 +3,7 @@
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { ADMIN_STEPS, type AdminSettings, type AdminStep } from '@gatecrasher/scripts/contracts';
+import { ADMIN_STEPS, resolveUi, type AdminSettings, type AdminStep, type UiConfig, type UiPageId, type UiSavedPage } from '@gatecrasher/scripts/contracts';
 import { resolveAdmin } from '@gatecrasher/scripts/settings';
 
 export { ADMIN_STEPS, type AdminStep };
@@ -103,4 +103,46 @@ export async function saveStepScript(db: SupabaseClient, step: AdminStep, path: 
   edits[path] = { code, savedAt: new Date().toISOString() };
   await putKey(db, `step:${step}:script`, edits);
   return getStepScripts(db, step);
+}
+
+// ── Admin → UI: page content and hidden pages (keys `ui:page:<id>`), cached in memory until the admin saves. ─────────
+
+let uiCache: { at: number; config: UiConfig } | null = null;
+const UI_CACHE_MS = 60_000;
+
+async function savedUiPages(db: SupabaseClient): Promise<Record<string, UiSavedPage>> {
+  const { data, error } = await db.from('admin_settings').select('key, value').like('key', 'ui:page:%');
+  if (error) throw error;
+  return Object.fromEntries((data ?? []).map((r) => [(r.key as string).slice('ui:page:'.length), r.value as UiSavedPage]));
+}
+
+/** The website config (defaults when Supabase is missing or the read fails). */
+export async function uiConfig(db: SupabaseClient | undefined): Promise<UiConfig> {
+  if (uiCache && Date.now() - uiCache.at < UI_CACHE_MS) return uiCache.config;
+  let saved: Record<string, UiSavedPage> = {};
+  if (db) {
+    try {
+      saved = await savedUiPages(db);
+    } catch {
+      if (uiCache) return uiCache.config;
+    }
+  }
+  const config = resolveUi(saved);
+  uiCache = { at: Date.now(), config };
+  return config;
+}
+
+/** Saves one page; content null = back to the defaults, missing = keep the saved content. */
+export async function saveUiPage(db: SupabaseClient, id: UiPageId, page: { hidden?: unknown; content?: unknown }): Promise<UiConfig> {
+  const value: UiSavedPage = { hidden: page.hidden === true };
+  if (page.content && typeof page.content === 'object') value.content = page.content;
+  else if (page.content === undefined) {
+    // Only the hidden flag changed: keep the saved content.
+    const row = await getKey(db, `ui:page:${id}`);
+    const prev = (row?.value ?? {}) as UiSavedPage;
+    if (prev.content !== undefined) value.content = prev.content;
+  }
+  await putKey(db, `ui:page:${id}`, value);
+  uiCache = null;
+  return uiConfig(db);
 }

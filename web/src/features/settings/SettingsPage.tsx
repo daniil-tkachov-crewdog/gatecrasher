@@ -1,18 +1,20 @@
 // Settings tab: menu of sections (Applications, Email Connector, Personal Information, Storage); each opens on its own route.
 import { Link } from 'react-router-dom';
 import { Icon, PageHeader } from '@gatecrasher/design';
-
-const MENU = [
-  { to: 'applications', label: 'Applications', description: 'Website account login, CV retention and email applications.' },
-  { to: 'email', label: 'Email Connector', description: 'Mailbox used for verification emails.' },
-  { to: 'personal', label: 'Personal Information', description: 'Answers to personal questions in application forms.' },
-  { to: 'storage', label: 'Storage', description: 'Workflow reports and website accounts.' },
-];
+import { useIsHidden, useLabels } from '../../lib/ui';
 
 export function SettingsPage() {
+  const L = useLabels('settings');
+  const isHidden = useIsHidden();
+  const MENU = [
+    { to: 'applications', label: L.applications, description: L.applicationsDesc },
+    { to: 'email', label: L.email, description: L.emailDesc },
+    { to: 'personal', label: L.personal, description: L.personalDesc },
+    { to: 'storage', label: L.storage, description: L.storageDesc },
+  ].filter((m) => !isHidden(m.to as 'applications' | 'email' | 'personal' | 'storage'));
   return (
     <>
-      <PageHeader title="Settings" />
+      <PageHeader title={L.title} />
       <div className="gc-stack" style={{ gap: 12 }}>
         {MENU.map((m) => (
           <Link key={m.to} to={m.to} className="gc-menu-item">

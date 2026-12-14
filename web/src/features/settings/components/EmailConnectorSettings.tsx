@@ -6,6 +6,7 @@ import { Button, Card, EmptyState, Icon, PageHeader, TextField } from '@gatecras
 import { EMAIL_PROVIDERS, type EmailConnectorInfo, type EmailProvider } from '@gatecrasher/scripts/contracts';
 import { api } from '../../../lib/api';
 import { Hint, StatusDot } from './common';
+import { fill, useLabels } from '../../../lib/ui';
 
 const when = (ms: number) => new Date(ms).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 
@@ -18,6 +19,7 @@ export function EmailConnectorSettings() {
   const [port, setPort] = useState('993');
   const [busy, setBusy] = useState<'save' | 'sync' | 'disconnect' | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const L = useLabels('email');
 
   const run = async (what: 'save' | 'sync' | 'disconnect') => {
     setBusy(what);
@@ -65,15 +67,15 @@ export function EmailConnectorSettings() {
   return (
     <>
       <PageHeader
-        title="Email Connector"
-        description="Mailbox used for verification emails, such as verification codes."
-        actions={<Link to=".." relative="path" className="gc-btn"><Icon name="back" />Back</Link>}
+        title={L.title}
+        description={L.description}
+        actions={<Link to=".." relative="path" className="gc-btn"><Icon name="back" />{L.back}</Link>}
       />
       <div className="gc-stack" style={{ gap: 24 }}>
-        <Card title="Mailbox" actions={<StatusDot status={busy === 'save' || syncing ? 'checking' : info?.status ?? 'missing'} title={info?.message} />}>
+        <Card title={L.mailbox} actions={<StatusDot status={busy === 'save' || syncing ? 'checking' : info?.status ?? 'missing'} title={info?.message} />}>
           <div className="gc-stack">
             <div className="gc-field">
-              <label>Provider</label>
+              <label>{L.provider}</label>
               <div className="gc-row" style={{ gap: 8 }}>
                 {EMAIL_PROVIDERS.map((o) => (
                   <button key={o.value} type="button" aria-pressed={provider === o.value} className={`gc-pill ${provider === o.value ? 'gc-pill--active' : ''}`} onClick={() => setProvider(o.value)}>
@@ -83,35 +85,35 @@ export function EmailConnectorSettings() {
               </div>
               <Hint>{p.help}</Hint>
             </div>
-            <TextField label="Email address" type="email" autoComplete="off" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@gmail.com" />
+            <TextField label={L.emailLabel} type="email" autoComplete="off" value={email} onChange={(e) => setEmail(e.target.value)} placeholder={L.emailPlaceholder} />
             <TextField
-              label="App password"
+              label={L.appPassword}
               type="password"
               autoComplete="off"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              placeholder={hasSaved ? 'Saved — type a new one to replace it' : 'e.g. abcd efgh ijkl mnop'}
+              placeholder={hasSaved ? L.passwordSaved : L.passwordPlaceholder}
             />
             {custom && (
               <div className="gc-grid-2">
-                <TextField label="IMAP server" value={host} onChange={(e) => setHost(e.target.value)} placeholder="imap.example.com" />
-                <TextField label="Port (SSL/TLS)" inputMode="numeric" value={port} onChange={(e) => setPort(e.target.value.replace(/\D/g, ''))} />
+                <TextField label={L.imapServer} value={host} onChange={(e) => setHost(e.target.value)} placeholder={L.imapPlaceholder} />
+                <TextField label={L.imapPort} inputMode="numeric" value={port} onChange={(e) => setPort(e.target.value.replace(/\D/g, ''))} />
               </div>
             )}
             {info?.message && <Hint>{info.message}</Hint>}
             {error && <span className="gc-error-text">{error}</span>}
             <div className="gc-row" style={{ gap: 8, justifyContent: hasSaved ? 'space-between' : 'flex-end' }}>
-              {hasSaved && <Button variant="danger" disabled={!!busy} onClick={() => void run('disconnect')}>Disconnect</Button>}
-              <Button variant="primary" disabled={!canSave} onClick={() => void run('save')}>{busy === 'save' ? 'Connecting…' : 'Save'}</Button>
+              {hasSaved && <Button variant="danger" disabled={!!busy} onClick={() => void run('disconnect')}>{L.disconnect}</Button>}
+              <Button variant="primary" disabled={!canSave} onClick={() => void run('save')}>{busy === 'save' ? L.connecting : L.save}</Button>
             </div>
           </div>
         </Card>
 
         {hasSaved && (
           <Card
-            title="Inbox"
-            description={`${info?.lastSyncAt ? `Last synced ${when(info.lastSyncAt)}` : 'Not synced yet'} · syncs when you click Sync now`}
-            actions={<Button disabled={!!busy} onClick={() => void run('sync')}>{syncing ? 'Syncing…' : 'Sync now'}</Button>}
+            title={L.inbox}
+            description={`${info?.lastSyncAt ? fill(L.lastSynced, { date: when(info.lastSyncAt) }) : L.notSynced} · ${L.syncHint}`}
+            actions={<Button disabled={!!busy} onClick={() => void run('sync')}>{syncing ? L.syncing : L.syncNow}</Button>}
           >
             {info?.messages.length ? (
               <ul className="gc-mail-list">
@@ -126,7 +128,7 @@ export function EmailConnectorSettings() {
                 ))}
               </ul>
             ) : (
-              <EmptyState>No messages synced.</EmptyState>
+              <EmptyState>{L.noMessages}</EmptyState>
             )}
           </Card>
         )}

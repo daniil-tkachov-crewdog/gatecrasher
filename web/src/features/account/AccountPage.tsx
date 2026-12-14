@@ -7,13 +7,8 @@ import { api, type AccountOverview } from '../../lib/api';
 import { supabase } from '../../lib/supabase';
 import { signOut } from '../auth/AuthProvider';
 import { refreshAccount, setAccount, useAccount } from './accountStore';
+import { fill, useIsHidden, useLabels } from '../../lib/ui';
 
-// Wording from the Pricing page.
-const PLAN_INFO: Record<AccountOverview['plan'], { name: string; price: string; features: string }> = {
-  free: { name: 'Free', price: '£0 forever', features: '3 tokens per month · Tokens reset every month' },
-  pro: { name: 'Pro', price: '£39 / month', features: '200 tokens per month · Tokens reset every month · £0.195 per token' },
-  custom: { name: 'Custom tokens', price: '£0.25 per token', features: '1 token = 1 full application' },
-};
 
 const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 const formatDate = (iso: string) => new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' });
@@ -23,6 +18,8 @@ function ProfileCard({ account }: { account: AccountOverview }) {
   const [email, setEmail] = useState(account.email);
   const [busy, setBusy] = useState<'name' | 'email' | null>(null);
   const [msg, setMsg] = useState<{ field: 'name' | 'email'; ok: boolean; text: string } | null>(null);
+  const L = useLabels('account');
+  const canChangePassword = !useIsHidden()('changePassword');
 
   useEffect(() => setName(account.name), [account.name]);
   useEffect(() => setEmail(account.email), [account.email]);
@@ -33,7 +30,7 @@ function ProfileCard({ account }: { account: AccountOverview }) {
     try {
       await api.account.saveName(name);
       setAccount({ ...account, name: name.trim() });
-      setMsg({ field: 'name', ok: true, text: 'Saved' });
+      setMsg({ field: 'name', ok: true, text: L.saved });
     } catch (e) {
       setMsg({ field: 'name', ok: false, text: errText(e) });
     }
@@ -49,9 +46,9 @@ function ProfileCard({ account }: { account: AccountOverview }) {
     if (error) return setMsg({ field: 'email', ok: false, text: error.message });
     if (data.user?.email === email.trim()) {
       await refreshAccount();
-      setMsg({ field: 'email', ok: true, text: 'Saved' });
+      setMsg({ field: 'email', ok: true, text: L.saved });
     } else {
-      setMsg({ field: 'email', ok: true, text: 'Check your inbox to confirm the new email' });
+      setMsg({ field: 'email', ok: true, text: L.confirmEmail });
     }
   };
 
@@ -62,36 +59,44 @@ function ProfileCard({ account }: { account: AccountOverview }) {
     <Card>
       <div className="gc-stack" style={{ gap: 16 }}>
         <div className="account-field">
-          <TextField label="Name" value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" />
-          <Button onClick={() => void saveName()} disabled={busy !== null || name.trim() === account.name}>{busy === 'name' ? 'Saving…' : 'Save'}</Button>
+          <TextField label={L.name} value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" />
+          <Button onClick={() => void saveName()} disabled={busy !== null || name.trim() === account.name}>{busy === 'name' ? L.saving : L.save}</Button>
         </div>
         {note('name')}
         <div className="account-field">
-          <TextField label="Email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" />
-          <Button onClick={() => void saveEmail()} disabled={busy !== null || !email.trim() || email.trim() === account.email}>{busy === 'email' ? 'Saving…' : 'Save'}</Button>
+          <TextField label={L.email} type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" />
+          <Button onClick={() => void saveEmail()} disabled={busy !== null || !email.trim() || email.trim() === account.email}>{busy === 'email' ? L.saving : L.save}</Button>
         </div>
         {note('email')}
-        <div>
-          <Link to="password" className="gc-btn">Change password</Link>
-        </div>
+        {canChangePassword && (
+          <div>
+            <Link to="password" className="gc-btn">{L.changePassword}</Link>
+          </div>
+        )}
       </div>
     </Card>
   );
 }
 
 function PlanCard({ account }: { account: AccountOverview }) {
-  const info = PLAN_INFO[account.plan];
+  const L = useLabels('account');
+  const pricingHidden = useIsHidden()('pricing');
+  const info = {
+    free: { name: L.planFreeName, price: L.planFreePrice, features: L.planFreeFeatures },
+    pro: { name: L.planProName, price: L.planProPrice, features: L.planProFeatures },
+    custom: { name: L.planCustomName, price: L.planCustomPrice, features: L.planCustomFeatures },
+  }[account.plan];
   return (
     <Card
-      title="Your plan"
-      actions={account.plan === 'free' ? <Link to="/pricing" className="gc-btn gc-btn--primary">Upgrade to Pro</Link> : undefined}
+      title={L.planTitle}
+      actions={account.plan === 'free' && !pricingHidden ? <Link to="/pricing" className="gc-btn gc-btn--primary">{L.upgrade}</Link> : undefined}
     >
       <div className="gc-stack" style={{ gap: 4 }}>
-        <div className="account-plan__name">{info.name} plan</div>
+        <div className="account-plan__name">{fill(L.planName, { name: info.name })}</div>
         <div className="gc-muted">{info.price}</div>
         <div className="gc-muted">{info.features}</div>
         {account.plan === 'pro' && account.pausedUntil && (
-          <div className="gc-text--warning">Paused until {formatDate(account.pausedUntil)}</div>
+          <div className="gc-text--warning">{fill(L.pausedUntil, { date: formatDate(account.pausedUntil) })}</div>
         )}
       </div>
     </Card>
@@ -103,6 +108,7 @@ export function AccountPage() {
   const [confirm, setConfirm] = useState<'pause' | 'delete' | null>(null);
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
+  const L = useLabels('account');
 
   const close = () => {
     if (busy) return;
@@ -139,8 +145,8 @@ export function AccountPage() {
   if (!account) {
     return (
       <>
-        <PageHeader title="Account" />
-        <EmptyState>{error ?? 'Loading…'}</EmptyState>
+        <PageHeader title={L.title} />
+        <EmptyState>{error ?? L.loading}</EmptyState>
       </>
     );
   }
@@ -148,16 +154,16 @@ export function AccountPage() {
   const paused = Boolean(account.pausedUntil);
   return (
     <>
-      <PageHeader title="Account" />
+      <PageHeader title={L.title} />
       <div className="gc-stack" style={{ gap: 20 }}>
         <ProfileCard account={account} />
 
-        <Card title="Statistics">
+        <Card title={L.statsTitle}>
           <div className="admin-stats">
-            <Stat label="Workflows run" value={account.stats.workflows} />
-            <Stat label="Successful applications" value={account.stats.submitted} />
-            <Stat label="Unsuccessful applications" value={account.stats.unsuccessful} />
-            <Stat label="Workflow errors" value={account.stats.errors} />
+            <Stat label={L.statWorkflows} value={account.stats.workflows} />
+            <Stat label={L.statSubmitted} value={account.stats.submitted} />
+            <Stat label={L.statUnsuccessful} value={account.stats.unsuccessful} />
+            <Stat label={L.statErrors} value={account.stats.errors} />
           </div>
         </Card>
 
@@ -166,41 +172,41 @@ export function AccountPage() {
         <div className="gc-stack account-danger" style={{ gap: 12 }}>
           {account.plan === 'pro' && (
             <div className="gc-stack" style={{ gap: 4 }}>
-              <div><Button onClick={() => setConfirm('pause')} disabled={paused}>{paused ? 'Subscription paused' : 'Pause your subscription'}</Button></div>
-              <span className="gc-muted">The pause lasts 1 month only, then your subscription resumes automatically.</span>
+              <div><Button onClick={() => setConfirm('pause')} disabled={paused}>{paused ? L.paused : L.pause}</Button></div>
+              <span className="gc-muted">{L.pauseHint}</span>
             </div>
           )}
-          <div><Button variant="danger" onClick={() => setConfirm('delete')}>Delete your account</Button></div>
+          <div><Button variant="danger" onClick={() => setConfirm('delete')}>{L.delete}</Button></div>
         </div>
       </div>
 
       {confirm === 'pause' && (
         <Modal
-          title="Pause your subscription?"
+          title={L.pauseTitle}
           onClose={close}
           footer={
             <>
-              <Button onClick={close} disabled={busy}>Cancel</Button>
-              <Button variant="primary" onClick={() => void pause()} disabled={busy}>{busy ? 'Pausing…' : 'Pause for 1 month'}</Button>
+              <Button onClick={close} disabled={busy}>{L.cancel}</Button>
+              <Button variant="primary" onClick={() => void pause()} disabled={busy}>{busy ? L.pausing : L.pauseConfirm}</Button>
             </>
           }
         >
-          <p>Your subscription will be paused for 1 month only, then it resumes automatically.</p>
+          <p>{L.pauseText}</p>
           {actionError && <p className="gc-error-text">{actionError}</p>}
         </Modal>
       )}
       {confirm === 'delete' && (
         <Modal
-          title="Delete your account?"
+          title={L.deleteTitle}
           onClose={close}
           footer={
             <>
-              <Button onClick={close} disabled={busy}>Cancel</Button>
-              <Button variant="danger" onClick={() => void remove()} disabled={busy}>{busy ? 'Deleting…' : 'Delete permanently'}</Button>
+              <Button onClick={close} disabled={busy}>{L.cancel}</Button>
+              <Button variant="danger" onClick={() => void remove()} disabled={busy}>{busy ? L.deleting : L.deleteConfirm}</Button>
             </>
           }
         >
-          <p>This permanently deletes your account and all your data: CVs, reports, logs, settings, website accounts and workflow history. This cannot be undone.</p>
+          <p>{L.deleteText}</p>
           {actionError && <p className="gc-error-text">{actionError}</p>}
         </Modal>
       )}

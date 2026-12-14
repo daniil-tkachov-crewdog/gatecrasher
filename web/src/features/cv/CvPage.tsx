@@ -7,13 +7,14 @@ import { api } from '../../lib/api';
 import { CvStylePicker } from './components/CvStylePicker';
 import { CvUpload } from './components/CvUpload';
 import { SavedCvs } from './components/SavedCvs';
+import { useLabels } from '../../lib/ui';
 
-const CUSTOMISE_HELP = 'On: the app tailors your CV to each job before applying. Off: your original CV is sent with every application.';
 
 export function CvPage() {
   const [listKey, setListKey] = useState(0);
   const [profile, setProfile] = useState<CVProfile | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const L = useLabels('cv');
 
   useEffect(() => {
     api.cv.profile().then(setProfile, (e: Error) => setError(e.message));
@@ -29,34 +30,34 @@ export function CvPage() {
       setProfile(await api.cv.saveProfile({ customizeCv: next.customizeCv, cvStyle: next.cvStyle }));
     } catch (e) {
       setProfile(prev);
-      setError(e instanceof Error ? e.message : 'Could not save.');
+      setError(e instanceof Error ? e.message : L.saveError);
     }
   };
 
   return (
     <>
-      <PageHeader title="CV" description="Upload your CV once. The app uses it for every application." />
+      <PageHeader title={L.title} description={L.description} />
       <div className="gc-stack" style={{ gap: 24 }}>
         <CvUpload onSaved={() => setListKey((k) => k + 1)} />
 
         {profile ? (
           <Card>
-            <Switch label="Customise CV for each job" hint={CUSTOMISE_HELP} checked={profile.customizeCv} onChange={(e) => void save({ customizeCv: e.target.checked })} />
+            <Switch label={L.customise} hint={L.customiseHelp} checked={profile.customizeCv} onChange={(e) => void save({ customizeCv: e.target.checked })} />
           </Card>
         ) : (
-          <EmptyState>{error ?? 'Loading…'}</EmptyState>
+          <EmptyState>{error ?? L.loading}</EmptyState>
         )}
         {profile && error && <span className="gc-error-text">{error}</span>}
 
         {profile?.customizeCv && (
-          <Card title="CV style" description="Every customised CV uses this style.">
+          <Card title={L.styleTitle} description={L.styleDesc}>
             <CvStylePicker value={profile.cvStyle} onChange={(cvStyle) => void save({ cvStyle })} />
           </Card>
         )}
       </div>
 
       <section className="gc-stack" style={{ marginTop: 32 }}>
-        <h2 className="gc-section-title">Saved CVs</h2>
+        <h2 className="gc-section-title">{L.savedTitle}</h2>
         <SavedCvs key={listKey} />
       </section>
     </>

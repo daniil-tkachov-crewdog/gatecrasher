@@ -6,27 +6,29 @@ import { Button, EmptyState, Icon, Modal, PageHeader } from '@gatecrasher/design
 import type { SiteAccount, SiteAccountStatus } from '@gatecrasher/scripts/contracts';
 import { api, type StoredReport } from '../../../lib/api';
 import { ExternalLink, OutcomeBadge, ReportView } from '../../dashboard/components/ReportView';
+import { fill, useLabels } from '../../../lib/ui';
 
-const ACCOUNT_STATUS: Record<SiteAccountStatus, string> = { created: 'Account created', password_reset: 'Password reset', logged_in: 'Logged in' };
+const ACCOUNT_STATUS: Record<SiteAccountStatus, 'statusCreated' | 'statusReset' | 'statusLoggedIn'> = { created: 'statusCreated', password_reset: 'statusReset', logged_in: 'statusLoggedIn' };
 const when = (ms: number) => new Date(ms).toLocaleString();
 
 /** Saved password of a website account: hidden until "Show" is clicked. */
 function AccountPassword({ account }: { account: SiteAccount }) {
   const [password, setPassword] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const L = useLabels('storage');
   if (!account.hasPassword) return <span className="gc-muted">—</span>;
   if (password !== null)
     return (
       <span className="gc-row" style={{ gap: 6, flexWrap: 'nowrap' }}>
         <code>{password}</code>
-        <button type="button" className="gc-link" onClick={() => void navigator.clipboard?.writeText(password)}>Copy</button>
-        <button type="button" className="gc-link" onClick={() => setPassword(null)}>Hide</button>
+        <button type="button" className="gc-link" onClick={() => void navigator.clipboard?.writeText(password)}>{L.copy}</button>
+        <button type="button" className="gc-link" onClick={() => setPassword(null)}>{L.hide}</button>
       </span>
     );
   return (
     <span>
       <button type="button" className="gc-link" onClick={() => api.account.accountPassword(account.domain, account.email).then((r) => setPassword(r.password), (e: Error) => setError(e.message))}>
-        Show
+        {L.show}
       </button>
       {error && <span className="gc-error-text"> {error}</span>}
     </span>
@@ -41,6 +43,7 @@ export function StoragePage() {
   const [accounts, setAccounts] = useState<SiteAccount[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [openReport, setOpenReport] = useState<StoredReport | null>(null);
+  const L = useLabels('storage');
 
   const load = () => {
     setError(null);
@@ -51,8 +54,8 @@ export function StoragePage() {
   useEffect(load, []);
 
   const folders = [
-    { id: 'reports', label: 'Reports', count: reports?.length },
-    { id: 'accounts', label: 'Accounts', count: accounts?.length },
+    { id: 'reports', label: L.reports, count: reports?.length },
+    { id: 'accounts', label: L.accounts, count: accounts?.length },
   ] as const;
 
   const list = folder === 'reports' ? reports : accounts;
@@ -60,9 +63,9 @@ export function StoragePage() {
   return (
     <>
       <PageHeader
-        title="Storage"
-        description="Workflow reports and website accounts."
-        actions={<><Button onClick={load}>Refresh</Button><Link to=".." relative="path" className="gc-btn"><Icon name="back" />Back</Link></>}
+        title={L.title}
+        description={L.description}
+        actions={<><Button onClick={load}>{L.refresh}</Button><Link to=".." relative="path" className="gc-btn"><Icon name="back" />{L.back}</Link></>}
       />
       <div className="gc-row" style={{ gap: 8, marginBottom: 16 }}>
         {folders.map((f) => (
@@ -76,19 +79,19 @@ export function StoragePage() {
       {error && <p className="gc-error-text">{error}</p>}
 
       {list === null ? (
-        <EmptyState>Loading…</EmptyState>
+        <EmptyState>{L.loading}</EmptyState>
       ) : list.length === 0 ? (
         <div className="gc-card gc-muted">
           {folder === 'reports'
-            ? 'No reports yet. A report is saved here each time a workflow run finishes.'
-            : 'No accounts yet. Websites where the "Create an account" step creates or uses an account appear here.'}
+            ? L.noReports
+            : L.noAccounts}
         </div>
       ) : (
         <div className="gc-table-wrap gc-table-scroll">
           <table className="gc-table" style={{ minWidth: 560 }}>
             {folder === 'reports' && (
               <>
-                <thead><tr><th>Report file</th><th>Summary</th><th>Finished</th></tr></thead>
+                <thead><tr><th>{L.colReport}</th><th>{L.colSummary}</th><th>{L.colFinished}</th></tr></thead>
                 <tbody>
                   {reports!.map((r) => (
                     <tr key={r.id}>
@@ -97,7 +100,7 @@ export function StoragePage() {
                         <div className="gc-row" style={{ flexWrap: 'nowrap', gap: 8 }}>
                           <OutcomeBadge outcome={r.outcome} />
                           <span className="gc-muted gc-truncate">
-                            {r.criteria.jobTitle} · {r.stats.submitted} successful · {r.stats.unsuccessful} unsuccessful · {r.stats.actionRequired} action required
+                            {fill(L.summary, { title: r.criteria.jobTitle, ok: r.stats.submitted, bad: r.stats.unsuccessful, action: r.stats.actionRequired })}
                           </span>
                         </div>
                       </td>
@@ -109,14 +112,14 @@ export function StoragePage() {
             )}
             {folder === 'accounts' && (
               <>
-                <thead><tr><th>Website</th><th>Email</th><th>Password</th><th>Last step</th><th>Last used</th></tr></thead>
+                <thead><tr><th>{L.colWebsite}</th><th>{L.colEmail}</th><th>{L.colPassword}</th><th>{L.colLastStep}</th><th>{L.colLastUsed}</th></tr></thead>
                 <tbody>
                   {accounts!.map((a) => (
                     <tr key={`${a.domain}|${a.email}`}>
                       <td><ExternalLink url={a.url}>{a.domain}</ExternalLink></td>
                       <td className="gc-muted">{a.email}</td>
                       <td className="gc-nowrap"><AccountPassword account={a} /></td>
-                      <td className="gc-muted gc-nowrap" title={`First created / accessed: ${when(a.createdAt)}`}>{ACCOUNT_STATUS[a.status]}</td>
+                      <td className="gc-muted gc-nowrap" title={fill(L.firstCreated, { date: when(a.createdAt) })}>{L[ACCOUNT_STATUS[a.status]]}</td>
                       <td className="gc-muted gc-nowrap">{when(a.lastUsedAt)}</td>
                     </tr>
                   ))}

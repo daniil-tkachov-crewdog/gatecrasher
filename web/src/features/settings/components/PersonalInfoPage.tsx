@@ -5,28 +5,18 @@ import { Link } from 'react-router-dom';
 import { Button, Card, EmptyState, Icon, PageHeader, TextField } from '@gatecrasher/design';
 import type { PersonalInfo } from '@gatecrasher/scripts/contracts';
 import { api } from '../../../lib/api';
+import { useLabels } from '../../../lib/ui';
 
-const FIELDS: { key: keyof PersonalInfo; label: string; placeholder?: string }[] = [
-  { key: 'linkedin', label: 'LinkedIn profile', placeholder: 'https://www.linkedin.com/in/your-name' },
-  { key: 'gender', label: 'Gender' },
-  { key: 'genderSameAsBirth', label: 'Is your gender the same as assigned at birth?', placeholder: 'Yes / No / Prefer not to say' },
-  { key: 'pronouns', label: 'Pronouns', placeholder: 'e.g. he/him, she/her, they/them' },
-  { key: 'sexuality', label: 'Sexuality', placeholder: 'e.g. Straight, Gay, Lesbian, Bisexual' },
-  { key: 'nationality', label: 'Nationality' },
-  { key: 'ethnicity', label: 'Ethnicity / Race' },
-  { key: 'age', label: 'Age' },
-  { key: 'religion', label: 'Religion' },
-  { key: 'maritalStatus', label: 'Marital status' },
-  { key: 'disability', label: 'Disability', placeholder: 'Yes / No / Prefer not to say' },
-  { key: 'veteranStatus', label: 'Veteran status', placeholder: 'Yes / No / Prefer not to say' },
-  { key: 'caringResponsibilities', label: 'Caring responsibilities', placeholder: 'e.g. Parent, carer, none' },
-  { key: 'socioEconomicBackground', label: 'Socio-economic background', placeholder: 'e.g. type of school attended, parents went to university' },
-];
+const FIELDS = [
+  'linkedin', 'gender', 'genderSameAsBirth', 'pronouns', 'sexuality', 'nationality', 'ethnicity', 'age', 'religion',
+  'maritalStatus', 'disability', 'veteranStatus', 'caringResponsibilities', 'socioEconomicBackground',
+] as const satisfies readonly (keyof PersonalInfo)[];
 
 export function PersonalInfoPage() {
   const [info, setInfo] = useState<PersonalInfo | null>(null);
   const [state, setState] = useState<'idle' | 'saving' | 'saved'>('idle');
   const [error, setError] = useState<string | null>(null);
+  const L = useLabels('personal');
 
   useEffect(() => {
     api.account.personalInfo().then(setInfo, (e: Error) => setError(e.message));
@@ -47,26 +37,25 @@ export function PersonalInfoPage() {
 
   return (
     <>
-      <PageHeader title="Personal Information" description="Answers to personal questions in application forms." actions={<Link to=".." relative="path" className="gc-btn"><Icon name="back" />Back</Link>} />
+      <PageHeader title={L.title} description={L.description} actions={<Link to=".." relative="path" className="gc-btn"><Icon name="back" />{L.back}</Link>} />
       <div className="gc-stack" style={{ gap: 20 }}>
         <div className="gc-callout">
-          Many companies ask these (frankly ridiculous) personal questions in their application forms. That's the only reason we ask you to fill them in
-          here: so AI can tick the right boxes for you automatically. Leave any field empty and AI will choose "Prefer not to say" where it can.
+          {L.callout}
         </div>
         {!info ? (
-          <EmptyState>{error ?? 'Loading…'}</EmptyState>
+          <EmptyState>{error ?? L.loading}</EmptyState>
         ) : (
           <>
             <Card>
               <div className="gc-grid-2">
                 {FIELDS.map((f) => (
                   <TextField
-                    key={f.key}
-                    label={f.label}
-                    placeholder={f.placeholder}
-                    value={info[f.key]}
+                    key={f}
+                    label={L[f]}
+                    placeholder={L[`${f}Placeholder`]}
+                    value={info[f]}
                     onChange={(e) => {
-                      setInfo({ ...info, [f.key]: e.target.value });
+                      setInfo({ ...info, [f]: e.target.value });
                       setState('idle');
                     }}
                   />
@@ -75,8 +64,8 @@ export function PersonalInfoPage() {
             </Card>
             <div className="gc-row" style={{ justifyContent: 'flex-end' }}>
               {error && <span className="gc-error-text">{error}</span>}
-              {state === 'saved' && <span className="gc-text--success">Saved</span>}
-              <Button variant="primary" onClick={() => void save()} disabled={state === 'saving'}>{state === 'saving' ? 'Saving…' : 'Save'}</Button>
+              {state === 'saved' && <span className="gc-text--success">{L.saved}</span>}
+              <Button variant="primary" onClick={() => void save()} disabled={state === 'saving'}>{state === 'saving' ? L.saving : L.save}</Button>
             </div>
           </>
         )}

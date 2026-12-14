@@ -20,20 +20,20 @@ import { StepLog } from './components/StepLog';
 import { JobPicker } from './components/JobPicker';
 import { WorkflowControls } from './components/WorkflowControls';
 import { useWorkflow } from './hooks/useWorkflow';
-
-const PROCESS_OPTIONS: { value: SearchProcess; label: string }[] = [
-  { value: 'ai', label: 'Web Search' },
-  { value: 'database', label: 'Database Search' },
-];
-
-const APPLY_OPTIONS: { value: 'all' | 'choose'; label: string }[] = [
-  { value: 'all', label: 'Apply to all found jobs' },
-  { value: 'choose', label: 'Let me choose' },
-];
+import { useLabels, fill } from '../../lib/ui';
 
 const EMPTY: SearchCriteria = { jobTitle: '', jobTitles: [], location: '', companies: [], jobTypes: [], seniority: [], sector: '', companyCount: 10, searchProcess: 'ai' };
 
 export function DashboardPage() {
+  const L = useLabels('dashboard');
+  const PROCESS_OPTIONS: { value: SearchProcess; label: string }[] = [
+    { value: 'ai', label: L.processWeb },
+    { value: 'database', label: L.processDatabase },
+  ];
+  const APPLY_OPTIONS: { value: 'all' | 'choose'; label: string }[] = [
+    { value: 'all', label: L.applyAll },
+    { value: 'choose', label: L.applyChoose },
+  ];
   const [criteria, setCriteria] = useState<SearchCriteria>(EMPTY);
   const [jobSource, setJobSource] = useState<JobSource>('companies');
   const [report, setReport] = useState<StoredReport | null>(null);
@@ -78,44 +78,44 @@ export function DashboardPage() {
 
   return (
     <>
-      <PageHeader title="Dashboard" description="Tell the app what to look for, then press Start." />
+      <PageHeader title={L.title} description={L.description} />
       {(loadError || error) && <div className="gc-alert gc-alert--danger" style={{ marginBottom: 16 }}>{loadError || error}</div>}
       <div className="gc-stack">
-        <Card title="Search criteria" description="Each job title runs its own workflow, one after another. Changes save automatically.">
+        <Card title={L.criteriaTitle} description={L.criteriaDesc}>
           <div className="gc-stack" style={{ gap: 20 }}>
             <div className="gc-stack" style={{ gap: 8 }}>
-              <ChipInput label="Job title" required values={criteria.jobTitles} onChange={setJobTitles} placeholder="e.g. Frontend Developer" />
+              <ChipInput label={L.jobTitle} required values={criteria.jobTitles} onChange={setJobTitles} placeholder={L.jobTitlePlaceholder} />
               <JobTitleSuggestions titles={criteria.jobTitles} onAdd={(t) => setJobTitles([...criteria.jobTitles, t])} />
             </div>
             <div className="gc-grid-2">
               <div className="gc-field">
-                <label htmlFor="location">Location <span className="gc-required">*</span></label>
-                <input id="location" className="gc-input" value={criteria.location} onChange={(e) => set('location', e.target.value)} placeholder="e.g. London, UK" />
+                <label htmlFor="location">{L.location} <span className="gc-required">*</span></label>
+                <input id="location" className="gc-input" value={criteria.location} onChange={(e) => set('location', e.target.value)} placeholder={L.locationPlaceholder} />
               </div>
               <div className="gc-field">
-                <label htmlFor="sector">Business sector</label>
-                <input id="sector" className="gc-input" value={criteria.sector} onChange={(e) => set('sector', e.target.value)} placeholder="e.g. Hospitality, Engineering, Oil and Gas" />
+                <label htmlFor="sector">{L.sector}</label>
+                <input id="sector" className="gc-input" value={criteria.sector} onChange={(e) => set('sector', e.target.value)} placeholder={L.sectorPlaceholder} />
               </div>
             </div>
             {jobSource === 'boards' ? (
               <p className="gc-muted" style={{ margin: 0 }}>
                 {criteria.searchProcess === 'database'
-                  ? 'Job boards: the app uses the job board entries in your Database tab.'
-                  : 'Job boards: the app searches the job boards set up by the admin for each job title.'}
+                  ? L.boardsDatabase
+                  : L.boardsWeb}
               </p>
             ) : (
               <div className="gc-grid-2">
-                <ChipInput label={`${w.One} name`} values={criteria.companies} onChange={(v) => set('companies', v)} placeholder={jobSource === 'agencies' ? 'e.g. Hays' : 'e.g. Google'} />
+                <ChipInput label={fill(L.sourceName, { One: w.One })} values={criteria.companies} onChange={(v) => set('companies', v)} placeholder={jobSource === 'agencies' ? L.agencyPlaceholder : L.companyPlaceholder} />
                 <CompanyCountField value={criteria.companyCount} onChange={(v) => set('companyCount', v)} one={w.one} many={w.many} />
               </div>
             )}
-            <ChoiceChips label="Job type" multiple options={JOB_TYPE_OPTIONS} value={criteria.jobTypes} onChange={(v) => set('jobTypes', v)} />
-            <ChoiceChips label="Seniority level" multiple options={SENIORITY_OPTIONS} value={criteria.seniority} onChange={(v) => set('seniority', v)} />
+            <ChoiceChips label={L.jobType} multiple options={JOB_TYPE_OPTIONS} value={criteria.jobTypes} onChange={(v) => set('jobTypes', v)} />
+            <ChoiceChips label={L.seniority} multiple options={SENIORITY_OPTIONS} value={criteria.seniority} onChange={(v) => set('seniority', v)} />
             <div className="gc-grid-2">
-              <ChoiceChips<SearchProcess> label="Job Search Process" options={PROCESS_OPTIONS} value={criteria.searchProcess} onChange={(v) => set('searchProcess', v)} />
-              <ChoiceChips label="Where to look" options={JOB_SOURCE_OPTIONS} value={jobSource} onChange={changeSource} />
+              <ChoiceChips<SearchProcess> label={L.process} options={PROCESS_OPTIONS} value={criteria.searchProcess} onChange={(v) => set('searchProcess', v)} />
+              <ChoiceChips label={L.whereToLook} options={JOB_SOURCE_OPTIONS} value={jobSource} onChange={changeSource} />
             </div>
-            <ChoiceChips label="Which jobs to apply to" options={APPLY_OPTIONS} value={criteria.chooseJobs ? 'choose' : 'all'} onChange={(v) => set('chooseJobs', v === 'choose')} />
+            <ChoiceChips label={L.applyLabel} options={APPLY_OPTIONS} value={criteria.chooseJobs ? 'choose' : 'all'} onChange={(v) => set('chooseJobs', v === 'choose')} />
           </div>
         </Card>
 
@@ -140,7 +140,7 @@ export function DashboardPage() {
           </Card>
         ) : report && (
           <Card>
-            <ReportView report={report} title="Latest workflow report" />
+            <ReportView report={report} title={L.reportTitle} />
           </Card>
         )}
       </div>

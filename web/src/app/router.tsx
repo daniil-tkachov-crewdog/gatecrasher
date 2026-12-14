@@ -1,12 +1,11 @@
+import type { ReactNode } from 'react';
 import { createBrowserRouter, Navigate } from 'react-router-dom';
+import type { UiPageId } from '@gatecrasher/scripts/contracts';
+import { AppIndex, PageGuard } from '../lib/ui';
+import { BlockPage } from '../features/site/Blocks';
 import { AppLayout } from './AppLayout';
 import { RequireAuth } from '../features/auth/RequireAuth';
-import { LandingPage } from '../features/landing/LandingPage';
-import { PrivacyPage } from '../features/legal/PrivacyPage';
-import { TermsPage } from '../features/legal/TermsPage';
-import { PricingPage } from '../features/pricing/PricingPage';
 import { ResetPasswordPage } from '../features/auth/ResetPasswordPage';
-import { ContactPage } from '../features/contact/ContactPage';
 import { SignInPage } from '../features/auth/SignInPage';
 import { DashboardPage } from '../features/dashboard/DashboardPage';
 import { LogsPage } from '../features/logs/LogsPage';
@@ -23,32 +22,36 @@ import { EmailConnectorSettings } from '../features/settings/components/EmailCon
 import { AdminLayout } from '../features/admin/AdminLayout';
 import { AdminDashboardPage, AdminSettingsPage, AdminUsersPage } from '../features/admin/AdminPages';
 import { AdminWorkflowPage } from '../features/admin/AdminWorkflow';
+import { AdminUiPage } from '../features/admin/ui/AdminUiPage';
+
+/** Every user page goes through PageGuard: hidden in Admin → UI = redirected away. */
+const page = (id: UiPageId, element: ReactNode) => <PageGuard id={id}>{element}</PageGuard>;
 
 export const router = createBrowserRouter([
-  { path: '/', element: <LandingPage /> },
+  { path: '/', element: <BlockPage page="home" /> },
   { path: '/sign-in', element: <SignInPage /> },
-  { path: '/reset-password', element: <ResetPasswordPage /> },
-  { path: '/privacy', element: <PrivacyPage /> },
-  { path: '/terms', element: <TermsPage /> },
-  { path: '/contact', element: <ContactPage /> },
-  { path: '/pricing', element: <PricingPage /> },
+  { path: '/reset-password', element: page('resetPassword', <ResetPasswordPage />) },
+  { path: '/privacy', element: page('privacy', <BlockPage page="privacy" />) },
+  { path: '/terms', element: page('terms', <BlockPage page="terms" />) },
+  { path: '/contact', element: page('contact', <BlockPage page="contact" />) },
+  { path: '/pricing', element: page('pricing', <BlockPage page="pricing" />) },
   {
     path: '/app',
     element: <RequireAuth><AppLayout /></RequireAuth>,
     children: [
-      { index: true, element: <Navigate to="dashboard" replace /> },
-      { path: 'dashboard', element: <DashboardPage /> },
-      { path: 'logs', element: <LogsPage /> },
-      { path: 'browser', element: <BrowserPage /> },
-      { path: 'cv', element: <CvPage /> },
-      { path: 'database', element: <DatabasePage /> },
-      { path: 'account', element: <AccountPage /> },
-      { path: 'account/password', element: <ChangePasswordPage /> },
-      { path: 'settings/personal', element: <PersonalInfoPage /> },
-      { path: 'settings/storage', element: <StoragePage /> },
-      { path: 'settings', element: <SettingsPage /> },
-      { path: 'settings/applications', element: <ApplicationsSettings /> },
-      { path: 'settings/email', element: <EmailConnectorSettings /> },
+      { index: true, element: <AppIndex /> },
+      { path: 'dashboard', element: page('dashboard', <DashboardPage />) },
+      { path: 'logs', element: page('logs', <LogsPage />) },
+      { path: 'browser', element: page('browser', <BrowserPage />) },
+      { path: 'cv', element: page('cv', <CvPage />) },
+      { path: 'database', element: page('database', <DatabasePage />) },
+      { path: 'account', element: page('account', <AccountPage />) },
+      { path: 'account/password', element: page('changePassword', <ChangePasswordPage />) },
+      { path: 'settings/personal', element: page('personal', <PersonalInfoPage />) },
+      { path: 'settings/storage', element: page('storage', <StoragePage />) },
+      { path: 'settings', element: page('settings', <SettingsPage />) },
+      { path: 'settings/applications', element: page('applications', <ApplicationsSettings />) },
+      { path: 'settings/email', element: page('email', <EmailConnectorSettings />) },
     ],
   },
   {
@@ -58,6 +61,7 @@ export const router = createBrowserRouter([
       { index: true, element: <Navigate to="dashboard" replace /> },
       { path: 'dashboard', element: <AdminDashboardPage /> },
       { path: 'workflow', element: <AdminWorkflowPage /> },
+      { path: 'ui', element: <AdminUiPage /> },
       { path: 'users', element: <AdminUsersPage /> },
       { path: 'settings', element: <AdminSettingsPage /> },
     ],

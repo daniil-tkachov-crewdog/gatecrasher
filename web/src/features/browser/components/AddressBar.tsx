@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { Button, Icon } from '@gatecrasher/design';
 import { api } from '../../../lib/api';
+import { useLabels } from '../../../lib/ui';
 
 function normalize(input: string): string {
   const v = input.trim();
@@ -16,6 +17,7 @@ const iconBtn = { padding: '0 12px' };
 export function AddressBar({ url, loading }: { url: string; loading: boolean }) {
   const [draft, setDraft] = useState(url);
   const [editing, setEditing] = useState(false);
+  const L = useLabels('browser');
   useEffect(() => {
     if (!editing) setDraft(url);
   }, [url, editing]);
@@ -29,23 +31,23 @@ export function AddressBar({ url, loading }: { url: string; loading: boolean }) 
   return (
     <div className="gc-row" style={{ gap: 8, marginBottom: 12 }}>
       <span className="gc-row" style={{ gap: 0 }}>
-        <Button variant="ghost" aria-label="Back" style={iconBtn} onClick={() => void api.browser.back()}><Icon name="back" /></Button>
-        <Button variant="ghost" aria-label="Forward" style={iconBtn} onClick={() => void api.browser.forward()}><Icon name="forward" /></Button>
-        <Button variant="ghost" aria-label="Reload" style={{ ...iconBtn, opacity: loading ? 0.5 : 1 }} onClick={() => void api.browser.reload()}>
+        <Button variant="ghost" aria-label={L.back} style={iconBtn} onClick={() => void api.browser.back()}><Icon name="back" /></Button>
+        <Button variant="ghost" aria-label={L.forward} style={iconBtn} onClick={() => void api.browser.forward()}><Icon name="forward" /></Button>
+        <Button variant="ghost" aria-label={L.reload} style={{ ...iconBtn, opacity: loading ? 0.5 : 1 }} onClick={() => void api.browser.reload()}>
           <Icon name="reload" />
         </Button>
-        <Button variant="ghost" aria-label="Home" style={iconBtn} onClick={() => void api.browser.home()}><Icon name="home" /></Button>
+        <Button variant="ghost" aria-label={L.home} style={iconBtn} onClick={() => void api.browser.home()}><Icon name="home" /></Button>
       </span>
       <input
         className="gc-input"
-        placeholder="Enter address or search"
+        placeholder={L.addressPlaceholder}
         value={draft}
         onChange={(e) => (setEditing(true), setDraft(e.target.value))}
         onBlur={() => setEditing(false)}
         onKeyDown={(e) => e.key === 'Enter' && go()}
         style={{ flex: '1 1 200px', width: 'auto' }}
       />
-      <Button onClick={go}>Go</Button>
+      <Button onClick={go}>{L.go}</Button>
     </div>
   );
 }

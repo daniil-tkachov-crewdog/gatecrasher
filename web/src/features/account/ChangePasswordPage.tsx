@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom';
 import { Button, Card, Icon, PageHeader, TextField } from '@gatecrasher/design';
 import { supabase } from '../../lib/supabase';
 import { useAuth } from '../auth/AuthProvider';
+import { useLabels } from '../../lib/ui';
 
 export function ChangePasswordPage() {
   const { session } = useAuth();
@@ -13,20 +14,21 @@ export function ChangePasswordPage() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState(false);
+  const L = useLabels('changePassword');
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     setError(null);
     setDone(false);
-    if (password !== confirm) return setError('New passwords do not match.');
-    if (password === current) return setError('The new password must be different from the current one.');
+    if (password !== confirm) return setError(L.mismatch);
+    if (password === current) return setError(L.same);
     const email = session?.user.email;
-    if (!email) return setError('Not signed in.');
+    if (!email) return setError(L.notSignedIn);
     setBusy(true);
     const check = await supabase.auth.signInWithPassword({ email, password: current });
     if (check.error) {
       setBusy(false);
-      return setError('Current password is incorrect.');
+      return setError(L.incorrect);
     }
     const { error } = await supabase.auth.updateUser({ password });
     setBusy(false);
@@ -39,15 +41,15 @@ export function ChangePasswordPage() {
 
   return (
     <>
-      <PageHeader title="Change password" actions={<Link to=".." relative="path" className="gc-btn"><Icon name="back" />Back</Link>} />
+      <PageHeader title={L.title} actions={<Link to=".." relative="path" className="gc-btn"><Icon name="back" />{L.back}</Link>} />
       <Card>
         <form className="gc-stack" onSubmit={submit} style={{ maxWidth: 420 }}>
-          <TextField label="Current password" type="password" required value={current} onChange={(e) => setCurrent(e.target.value)} autoComplete="current-password" />
-          <TextField label="New password" type="password" required minLength={6} value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="new-password" />
-          <TextField label="Confirm new password" type="password" required minLength={6} value={confirm} onChange={(e) => setConfirm(e.target.value)} autoComplete="new-password" />
+          <TextField label={L.current} type="password" required value={current} onChange={(e) => setCurrent(e.target.value)} autoComplete="current-password" />
+          <TextField label={L.newPassword} type="password" required minLength={6} value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="new-password" />
+          <TextField label={L.confirm} type="password" required minLength={6} value={confirm} onChange={(e) => setConfirm(e.target.value)} autoComplete="new-password" />
           {error && <p className="gc-alert gc-alert--danger">{error}</p>}
-          {done && <p className="gc-text--success">Password updated.</p>}
-          <div><Button type="submit" variant="primary" disabled={busy}>{busy ? 'Please wait…' : 'Update password'}</Button></div>
+          {done && <p className="gc-text--success">{L.updated}</p>}
+          <div><Button type="submit" variant="primary" disabled={busy}>{busy ? L.wait : L.submit}</Button></div>
         </form>
       </Card>
     </>

@@ -6,6 +6,7 @@ import { Button } from '@gatecrasher/design';
 import type { DbEntryInput, JobSource } from '@gatecrasher/scripts/contracts';
 import { TypeSelect } from './AddSourcesModal';
 import { validUrl, withScheme } from './urls';
+import { fill, useLabels } from '../../../lib/ui';
 
 const ACCEPT = '.xlsx,.xls,.xlsm,.csv,.ods';
 
@@ -61,6 +62,7 @@ export function FileImport({ defaultType, onAdd, back }: Props) {
   const [reading, setReading] = useState(false);
   const [error, setError] = useState('');
   const [dragOver, setDragOver] = useState(false);
+  const L = useLabels('database');
 
   const clear = () => {
     setParsed(null);
@@ -74,10 +76,10 @@ export function FileImport({ defaultType, onAdd, back }: Props) {
     setParsed(null);
     try {
       const p = await parseFile(file);
-      if (!p.rows.length) setError('No valid rows found. Each row needs: company name, website, career page.');
+      if (!p.rows.length) setError(L.noRows);
       setParsed(p);
     } catch (err) {
-      setError(`Could not read the file: ${err instanceof Error ? err.message : String(err)}`);
+      setError(`${L.readError} ${err instanceof Error ? err.message : String(err)}`);
     } finally {
       setReading(false);
       if (input.current) input.current.value = '';
@@ -94,8 +96,8 @@ export function FileImport({ defaultType, onAdd, back }: Props) {
   return (
     <div className="gc-stack">
       <div className="gc-field">
-        <label>Type of all websites in the file</label>
-        <TypeSelect value={type} onChange={setType} label="Type of all websites in the file" />
+        <label>{L.fileType}</label>
+        <TypeSelect value={type} onChange={setType} label={L.fileType} />
       </div>
 
       <button
@@ -107,8 +109,8 @@ export function FileImport({ defaultType, onAdd, back }: Props) {
         onDrop={(e) => { e.preventDefault(); setDragOver(false); void load(e.dataTransfer.files[0]); }}
       >
         <span className="gc-choice__icon">⇪</span>
-        <strong>{reading ? 'Reading…' : 'Click or drop a spreadsheet here'}</strong>
-        <span className="gc-hint">Excel (.xlsx, .xls), CSV or ODS · 3 columns: company name, website, career page</span>
+        <strong>{reading ? L.reading : L.dropFile}</strong>
+        <span className="gc-hint">{L.fileHint}</span>
       </button>
       <input ref={input} type="file" accept={ACCEPT} hidden onChange={(e) => void load(e.target.files?.[0])} />
 
@@ -116,9 +118,9 @@ export function FileImport({ defaultType, onAdd, back }: Props) {
         <div className="gc-callout">
           <div className="gc-row" style={{ justifyContent: 'space-between' }}>
             <strong className="gc-truncate">{parsed.fileName}</strong>
-            <button type="button" className="gc-icon-btn" title="Remove file" onClick={clear}>×</button>
+            <button type="button" className="gc-icon-btn" title={L.removeFile} onClick={clear}>×</button>
           </div>
-          <p className="gc-hint">{parsed.rows.length} websites ready{parsed.skipped.length ? ` · ${parsed.skipped.length} rows skipped` : ''}</p>
+          <p className="gc-hint">{fill(L.ready, { n: parsed.rows.length })}{parsed.skipped.length ? ` · ${fill(L.skipped, { n: parsed.skipped.length })}` : ''}</p>
           {parsed.rows.length > 0 && (
             <ul className="gc-scroll-list">
               {parsed.rows.map((r) => <li key={r.careersUrl} className="gc-truncate">{r.name} — {r.domain} — {r.careersUrl}</li>)}
@@ -126,7 +128,7 @@ export function FileImport({ defaultType, onAdd, back }: Props) {
           )}
           {parsed.skipped.length > 0 && (
             <details className="gc-text--danger">
-              <summary>Skipped rows</summary>
+              <summary>{L.skippedRows}</summary>
               <ul className="gc-scroll-list">{parsed.skipped.map((s) => <li key={s} className="gc-truncate">{s}</li>)}</ul>
             </details>
           )}
@@ -136,7 +138,7 @@ export function FileImport({ defaultType, onAdd, back }: Props) {
 
       <div className="gc-row" style={{ justifyContent: 'space-between' }}>
         {back}
-        <Button variant="primary" disabled={!parsed?.rows.length} onClick={run}>Run</Button>
+        <Button variant="primary" disabled={!parsed?.rows.length} onClick={run}>{L.run}</Button>
       </div>
     </div>
   );
