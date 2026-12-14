@@ -20,8 +20,9 @@ function TokenCounter() {
 }
 
 /** Sidebar: [route, page id, icon]. Labels come from Admin → UI; hidden pages are left out. */
-const NAV: readonly (readonly [string, 'dashboard' | 'logs' | 'browser' | 'cv' | 'database' | 'account' | 'settings', IconName])[] = [
+const NAV: readonly (readonly [string, 'dashboard' | 'extension' | 'logs' | 'browser' | 'cv' | 'database' | 'account' | 'settings', IconName])[] = [
   ['dashboard', 'dashboard', 'dashboard'],
+  ['extension', 'extension', 'extension'],
   ['logs', 'logs', 'logs'],
   ['browser', 'browser', 'browser'],
   ['cv', 'cv', 'cv'],

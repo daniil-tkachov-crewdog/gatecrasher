@@ -33,6 +33,7 @@ export const UI_PAGES = [
   { id: 'signIn', label: 'Sign in / Sign up', path: '/sign-in', group: 'Sign-in', kind: 'labels', hideable: false, api: [] },
   { id: 'resetPassword', label: 'Reset password', path: '/reset-password', group: 'Sign-in', kind: 'labels', hideable: true, api: [] },
   { id: 'dashboard', label: 'Dashboard', path: '/app/dashboard', group: 'App', kind: 'labels', hideable: true, api: ['/workflow', '/settings/job-source'] },
+  { id: 'extension', label: 'Extension', path: '/app/extension', group: 'App', kind: 'labels', hideable: true, api: ['/extension'] },
   { id: 'logs', label: 'Logs', path: '/app/logs', group: 'App', kind: 'labels', hideable: true, api: ['/logs'] },
   { id: 'browser', label: 'Browser', path: '/app/browser', group: 'App', kind: 'labels', hideable: true, api: ['/browser'] },
   { id: 'cv', label: 'CV', path: '/app/cv', group: 'App', kind: 'labels', hideable: true, api: ['/cv', '/account/storage/cvs'] },

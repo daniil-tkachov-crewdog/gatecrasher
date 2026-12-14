@@ -2,6 +2,7 @@
 // uses them. Types, default values and the placeholders each prompt can use. No runtime side effects.
 import type { CandidateDataSettings, EntryDataSettings, FormFieldsSettings, JobType, Seniority } from './types'
 import type { VerifyStepSettings } from './verify'
+import type { ExtensionSettings } from './extension'
 
 /** One AI call of a step: editable prompt, model ('' = the admin default model), web search (null = the admin default). */
 export interface AiPromptSettings {
@@ -145,11 +146,13 @@ export interface AdminSettings {
   account: AccountStepSettings
   form: FormStepSettings
   apply: ApplyStepSettings
+  /** Admin → Extension (the Chrome extension's autofill). */
+  extension: ExtensionSettings
 }
 
 export type AdminStep = keyof AdminSettings
 
-export const ADMIN_STEPS: readonly AdminStep[] = ['ai', 'entry', 'webSearch', 'verify', 'dbSearch', 'dbFilter', 'cv', 'account', 'form', 'apply']
+export const ADMIN_STEPS: readonly AdminStep[] = ['ai', 'entry', 'webSearch', 'verify', 'dbSearch', 'dbFilter', 'cv', 'account', 'form', 'apply', 'extension']
 
 /** Job boards offered out of the box. The admin can edit, turn off or add more. */
 export const DEFAULT_JOB_BOARDS: JobBoard[] = [

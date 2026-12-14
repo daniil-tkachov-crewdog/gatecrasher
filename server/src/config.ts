@@ -5,6 +5,8 @@ export const config = {
   port: Number(process.env.PORT ?? 3000),
   /** Built web app (web/dist). */
   webDist: process.env.WEB_DIST ?? fileURLToPath(new URL('../../web/dist', import.meta.url)),
+  /** Built Chrome extension (extension/dist), zipped by GET /api/extension/download. */
+  extensionDist: process.env.EXTENSION_DIST ?? fileURLToPath(new URL('../../extension/dist', import.meta.url)),
   logLevel: process.env.LOG_LEVEL ?? 'info',
   supabaseUrl: process.env.SUPABASE_URL ?? '',
   /** Server-only. Never sent to the browser. */

@@ -49,7 +49,7 @@ export function useHrefVisible() {
   };
 }
 
-const APP_ORDER: UiPageId[] = ['dashboard', 'logs', 'browser', 'cv', 'database', 'account', 'settings'];
+const APP_ORDER: UiPageId[] = ['dashboard', 'extension', 'logs', 'browser', 'cv', 'database', 'account', 'settings'];
 
 /** Where a hidden page sends the user. */
 function fallbackOf(id: UiPageId, hidden: readonly string[]): string {

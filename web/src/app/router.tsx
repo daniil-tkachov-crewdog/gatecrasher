@@ -23,6 +23,8 @@ import { AdminLayout } from '../features/admin/AdminLayout';
 import { AdminDashboardPage, AdminSettingsPage, AdminUsersPage } from '../features/admin/AdminPages';
 import { AdminWorkflowPage } from '../features/admin/AdminWorkflow';
 import { AdminUiPage } from '../features/admin/ui/AdminUiPage';
+import { AdminExtensionPage } from '../features/admin/AdminExtension';
+import { ExtensionPage } from '../features/extension/ExtensionPage';
 
 /** Every user page goes through PageGuard: hidden in Admin → UI = redirected away. */
 const page = (id: UiPageId, element: ReactNode) => <PageGuard id={id}>{element}</PageGuard>;
@@ -41,6 +43,7 @@ export const router = createBrowserRouter([
     children: [
       { index: true, element: <AppIndex /> },
       { path: 'dashboard', element: page('dashboard', <DashboardPage />) },
+      { path: 'extension', element: page('extension', <ExtensionPage />) },
       { path: 'logs', element: page('logs', <LogsPage />) },
       { path: 'browser', element: page('browser', <BrowserPage />) },
       { path: 'cv', element: page('cv', <CvPage />) },
@@ -61,6 +64,7 @@ export const router = createBrowserRouter([
       { index: true, element: <Navigate to="dashboard" replace /> },
       { path: 'dashboard', element: <AdminDashboardPage /> },
       { path: 'workflow', element: <AdminWorkflowPage /> },
+      { path: 'extension', element: <AdminExtensionPage /> },
       { path: 'ui', element: <AdminUiPage /> },
       { path: 'users', element: <AdminUsersPage /> },
       { path: 'settings', element: <AdminSettingsPage /> },

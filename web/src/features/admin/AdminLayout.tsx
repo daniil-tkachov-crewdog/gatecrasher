@@ -6,6 +6,7 @@ import { ThemeToggle } from '../../lib/theme';
 const NAV: readonly (readonly [string, string, IconName])[] = [
   ['dashboard', 'Dashboard', 'dashboard'],
   ['workflow', 'Workflow', 'sync'],
+  ['extension', 'Extension', 'extension'],
   ['ui', 'UI', 'browser'],
   ['users', 'Users', 'account'],
   ['settings', 'Settings', 'settings'],

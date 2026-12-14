@@ -2,6 +2,7 @@ import {
   CV_RETENTION_OPTIONS,
   CV_STYLE_OPTIONS,
   EMAIL_PROVIDERS,
+  EXTENSION_ANSWER_FIELDS,
   JOB_SOURCE_OPTIONS,
   JOB_TYPE_OPTIONS,
   SEARCH_PROCESS_OPTIONS,
@@ -58,6 +59,14 @@ const RESOLVERS: { [K in SettingsSection]: (s: Obj) => SettingsSections[K] } = {
   }),
   personal_info: (s) =>
     Object.fromEntries(Object.keys(DEFAULTS.personal_info).map((k) => [k, str(s[k], '').slice(0, 500)])) as unknown as SettingsSections['personal_info'],
+  extension_answers: (s) => ({
+    ...(Object.fromEntries(EXTENSION_ANSWER_FIELDS.map((f) => [f.key, str(s[f.key], '').trim().slice(0, 500)])) as Omit<SettingsSections['extension_answers'], 'custom'>),
+    custom: (Array.isArray(s.custom) ? s.custom : [])
+      .map((c) => obj(c))
+      .map((c) => ({ question: str(c.question, '').trim().slice(0, 500), answer: str(c.answer, '').trim().slice(0, 5_000) }))
+      .filter((c) => c.question && c.answer)
+      .slice(0, 100),
+  }),
 };
 
 /**

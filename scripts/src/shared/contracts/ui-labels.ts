@@ -197,6 +197,37 @@ const cv = {
   openError: 'Could not open the file.',
 };
 
+const extension = {
+  nav: 'Extension',
+  title: 'Extension',
+  description: 'Fill any application form in one click with the Gatecrasher Chrome extension.',
+  installTitle: 'Install the extension',
+  installSteps: '1. Download the extension and unzip it.\n2. Open chrome://extensions in Chrome and switch on Developer mode (top right).\n3. Click "Load unpacked" and choose the unzipped gatecrasher-extension folder.\n4. Come back here and click "Connect extension".',
+  download: 'Download extension',
+  connectTitle: 'Connect',
+  connectText: 'Signs the extension in with your Gatecrasher account so it can read your answers and CV.',
+  connect: 'Connect extension',
+  connecting: 'Connecting…',
+  connected: 'Extension connected.',
+  notInstalled: 'Extension not found. Install it (above), reload this page and try again.',
+  useTitle: 'How to use it',
+  useText: 'Open an application form, then click the Gatecrasher icon in the toolbar or press {shortcut}. On pages that look like an application form a "Autofill with Gatecrasher" button also appears in the bottom-right corner.\nThe script fills everything it can from your answers below, your Personal Information and your CV. The AI answers the rest. Fields only you can answer are outlined in red. Check the form, then click Apply yourself.',
+  shortcutHint: 'Change the shortcut at chrome://extensions/shortcuts.',
+  answersTitle: 'Your answers',
+  answersText: 'Answer once; the extension fills them into every form. Leave a field empty and your CV is used where possible (name, email, phone, LinkedIn).',
+  customTitle: 'Other questions',
+  customText: 'Questions forms often ask that are not above, with your answer.',
+  question: 'Question',
+  answer: 'Answer',
+  addQuestion: 'Add question',
+  remove: 'Remove',
+  personalLink: 'Diversity questions are answered from Settings → Personal Information.',
+  save: 'Save',
+  saving: 'Saving…',
+  saved: 'Saved',
+  loading: 'Loading…',
+};
+
 const database = {
   nav: 'Database',
   title: 'Database',
@@ -447,7 +478,7 @@ const storage = {
   hide: 'Hide',
 };
 
-export const UI_LABELS = { signIn, resetPassword, dashboard, logs, browser, cv, database, account, changePassword, settings, applications, email, personal, storage };
+export const UI_LABELS = { signIn, resetPassword, dashboard, extension, logs, browser, cv, database, account, changePassword, settings, applications, email, personal, storage };
 
 export type UiLabelPage = keyof typeof UI_LABELS;
 export type UiLabels<P extends UiLabelPage> = { [K in keyof (typeof UI_LABELS)[P]]: string };

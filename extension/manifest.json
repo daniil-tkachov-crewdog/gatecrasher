@@ -1,0 +1,27 @@
+{
+  "manifest_version": 3,
+  "name": "Gatecrasher – Autofill job applications",
+  "short_name": "Gatecrasher",
+  "version": "0.1.0",
+  "description": "Fills job application forms from your Gatecrasher answers and CV. You always click Apply yourself.",
+  "icons": { "16": "icons/16.png", "48": "icons/48.png", "128": "icons/128.png" },
+  "action": { "default_title": "Autofill this application (Alt+Shift+F)", "default_icon": { "16": "icons/16.png", "48": "icons/48.png" } },
+  "background": { "service_worker": "background.js" },
+  "permissions": ["storage", "activeTab", "scripting", "contextMenus"],
+  "host_permissions": ["<all_urls>"],
+  "commands": {
+    "fill-form": {
+      "suggested_key": { "default": "Alt+Shift+F", "mac": "Alt+Shift+F" },
+      "description": "Autofill the application form on this page"
+    }
+  },
+  "content_scripts": [
+    {
+      "matches": ["<all_urls>"],
+      "js": ["content.js"],
+      "run_at": "document_idle",
+      "all_frames": true,
+      "match_origin_as_fallback": true
+    }
+  ]
+}

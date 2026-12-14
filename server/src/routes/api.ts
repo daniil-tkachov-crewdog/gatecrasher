@@ -8,6 +8,7 @@ import { logsRoutes } from './logs.js';
 import { workflowRoutes } from './workflow.js';
 import { browserRoutes } from './browser.js';
 import { adminRoutes } from './admin.js';
+import { extensionRoutes } from './extension.js';
 import { uiConfig } from '../lib/admin-store.js';
 import { uiBlockedBy } from '@gatecrasher/scripts/contracts';
 
@@ -45,4 +46,5 @@ export const apiRoutes: FastifyPluginAsync = async (app) => {
   await app.register(workflowRoutes, { prefix: '/workflow' });
   await app.register(browserRoutes, { prefix: '/browser' });
   await app.register(adminRoutes, { prefix: '/admin' });
+  await app.register(extensionRoutes, { prefix: '/extension' });
 };

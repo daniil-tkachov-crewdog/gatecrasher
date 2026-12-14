@@ -152,6 +152,20 @@ const CLEANERS: { [K in AdminStep]: (v: unknown, d: AdminSettings[K]) => AdminSe
     const s = obj(v);
     return { emailApply: bool(s.emailApply, d.emailApply), coverLetter: aiPrompt(s.coverLetter, d.coverLetter) };
   },
+  extension: (v, d) => {
+    const s = obj(v);
+    const syn = obj(s.synonyms);
+    return {
+      enabled: bool(s.enabled, d.enabled),
+      autoDetect: bool(s.autoDetect, d.autoDetect),
+      detectThreshold: int(s.detectThreshold, d.detectThreshold, 1, 20),
+      applyWords: words(s.applyWords, d.applyWords, 100),
+      synonyms: Object.fromEntries(Object.entries(d.synonyms).map(([k, def]) => [k, words(syn[k], def, 50)])) as AdminSettings['extension']['synonyms'],
+      sensitiveWords: words(s.sensitiveWords, d.sensitiveWords, 200),
+      answer: aiPrompt(s.answer, d.answer),
+      tokensPerAiFill: int(s.tokensPerAiFill, d.tokensPerAiFill, 0, 100),
+    };
+  },
 };
 
 export const isAdminStep = (s: string): s is AdminStep => (ADMIN_STEPS as readonly string[]).includes(s);

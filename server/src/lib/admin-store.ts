@@ -35,6 +35,14 @@ export const STEP_SCRIPTS: Record<AdminStep, string[]> = {
   account: ['scripts/src/application/functions/create-account.ts', 'scripts/src/application/functions/wait-for-verification-email.ts'],
   form: ['scripts/src/application/functions/apply-to-job.ts', 'scripts/src/application/functions/form-page.ts', 'scripts/src/pipeline/ask-for-help.ts'],
   apply: ['scripts/src/application/functions/apply-to-job.ts', 'scripts/src/application/functions/send-email-application.ts'],
+  extension: [
+    'scripts/src/extension/functions/plan-fill.ts',
+    'scripts/src/extension/functions/match-key.ts',
+    'scripts/src/extension/functions/pick-option.ts',
+    'scripts/src/extension/functions/detect.ts',
+    'scripts/src/extension/functions/ai-answer.ts',
+    'server/src/routes/extension.ts',
+  ],
 };
 
 const repoRoot = fileURLToPath(new URL('../../../', import.meta.url));

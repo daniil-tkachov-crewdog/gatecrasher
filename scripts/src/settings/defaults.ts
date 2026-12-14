@@ -21,6 +21,11 @@ import {
   DEFAULT_SEARCH_FIELD_WORDS,
   DEFAULT_LOCATION_FIELD_WORDS,
   defaultVerifySettings,
+  DEFAULT_EXTENSION_APPLY_WORDS,
+  DEFAULT_EXTENSION_SENSITIVE_WORDS,
+  DEFAULT_EXTENSION_SYNONYMS,
+  EXTENSION_ANSWER_FIELDS,
+  EXTENSION_ANSWER_PROMPT_TEMPLATE,
   type AdminSettings,
   type AdminStep,
 } from '../shared/contracts';
@@ -45,6 +50,7 @@ export const DEFAULTS: SettingsSections = {
   dashboard: {},
   cv_profile: { cvText: '', customizeCv: true, cvStyle: 'classic' },
   personal_info: Object.fromEntries(FORM_FIELD_OPTIONS.map((o) => [o.value, ''])) as unknown as SettingsSections['personal_info'],
+  extension_answers: { ...(Object.fromEntries(EXTENSION_ANSWER_FIELDS.map((f) => [f.key, ''])) as Omit<SettingsSections['extension_answers'], 'custom'>), custom: [] },
 };
 
 /** Default value of each admin step setting (fresh objects every call). */
@@ -85,4 +91,15 @@ export const ADMIN_DEFAULTS: { [K in AdminStep]: () => AdminSettings[K] } = {
     maxPages: 40,
   }),
   apply: () => ({ emailApply: true, coverLetter: { prompt: COVER_LETTER_PROMPT_TEMPLATE, model: '', webSearch: null } }),
+  extension: () => ({
+    enabled: true,
+    autoDetect: true,
+    detectThreshold: 6,
+    applyWords: [...DEFAULT_EXTENSION_APPLY_WORDS],
+    synonyms: Object.fromEntries(Object.entries(DEFAULT_EXTENSION_SYNONYMS).map(([k, v]) => [k, [...v]])) as AdminSettings['extension']['synonyms'],
+    sensitiveWords: [...DEFAULT_EXTENSION_SENSITIVE_WORDS],
+    // Web search off: the answers come from the CV and the page.
+    answer: { prompt: EXTENSION_ANSWER_PROMPT_TEMPLATE, model: '', webSearch: false },
+    tokensPerAiFill: 0,
+  }),
 };

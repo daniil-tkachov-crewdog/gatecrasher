@@ -5,6 +5,7 @@ import type {
   EmailConnectionStatus,
   EmailMessage,
   EmailProvider,
+  ExtensionAnswers,
   JobSource,
   PdfCvSettings,
   PersonalInfo,
@@ -46,6 +47,8 @@ export interface SettingsSections {
   personal_info: PersonalInfo;
   /** CV tab: the candidate's base profile. */
   cv_profile: CVProfile;
+  /** Extension tab: answers the Chrome extension fills into application forms. */
+  extension_answers: ExtensionAnswers;
 }
 
 export type SettingsSection = keyof SettingsSections;

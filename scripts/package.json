@@ -14,7 +14,8 @@
     "./database": "./src/database/index.ts",
     "./job-search": "./src/job-search/index.ts",
     "./pipeline": "./src/pipeline/index.ts",
-    "./application": "./src/application/index.ts"
+    "./application": "./src/application/index.ts",
+    "./extension": "./src/extension/index.ts"
   },
   "scripts": {
     "build": "tsc -p tsconfig.json",

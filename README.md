@@ -6,6 +6,7 @@ Web version of Job Spammer Pro. npm workspaces monorepo, TypeScript strict.
 design/     Design system: tokens, styles, UI primitives, assets
 web/        Web app (React + Vite): app shell, routing, feature screens
 database/   Supabase: migrations, edge functions, seed, generated types
+extension/  Chrome extension (MV3): autofills application forms (script first, AI for the rest); zipped by GET /api/extension/download
 scripts/    Automation pipeline
   src/shared/        errors, Result, retry, logger, config, db/http/ai clients, domain types
   src/job-search/    1. find jobs on company websites
