@@ -25,6 +25,13 @@ describe('matchKey', () => {
     expect(m({ label: 'What is the name of the person who referred you to this job?' })).toBeNull();
     expect(m({ label: 'I have read the privacy notice' })).toBeNull();
   });
+  it('matches the screening questions', () => {
+    expect(m({ label: 'Do you have any unspent criminal convictions?' })).toBe('criminalConvictions');
+    expect(m({ label: 'County' })).toBe('county');
+    expect(m({ label: 'Did a current employee recommend you for this job?' })).toBe('employeeReferral');
+    expect(m({ label: 'Are you available to work full time 40 hours per week?' })).toBe('fullTime');
+    expect(m({ label: 'Are you able to work weekends?' })).toBe('weekends');
+  });
   it('matches multi-word phrases in questions', () => {
     expect(m({ label: 'Are you legally authorized to work in the United States?' })).toBe('workAuthorisation');
   });

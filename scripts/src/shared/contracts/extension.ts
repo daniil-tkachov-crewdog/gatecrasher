@@ -13,6 +13,8 @@ export interface ExtensionAnswers {
   address: string
   city: string
   postcode: string
+  /** County / state / region. */
+  county: string
   country: string
   linkedin: string
   website: string
@@ -25,6 +27,10 @@ export interface ExtensionAnswers {
   salaryExpectation: string
   startDate: string
   relocate: string
+  fullTime: string
+  weekends: string
+  criminalConvictions: string
+  employeeReferral: string
   /** Questions the user answered once ("How did you hear about us?" → "LinkedIn"). */
   custom: { question: string; answer: string }[]
 }
@@ -41,6 +47,7 @@ export const EXTENSION_ANSWER_FIELDS: { key: ExtensionAnswerKey; label: string; 
   { key: 'address', label: 'Street address' },
   { key: 'city', label: 'City' },
   { key: 'postcode', label: 'Postcode / ZIP' },
+  { key: 'county', label: 'County / state', placeholder: 'e.g. Greater London' },
   { key: 'country', label: 'Country' },
   { key: 'linkedin', label: 'LinkedIn profile', placeholder: 'https://www.linkedin.com/in/your-name' },
   { key: 'website', label: 'Website / portfolio' },
@@ -53,6 +60,10 @@ export const EXTENSION_ANSWER_FIELDS: { key: ExtensionAnswerKey; label: string; 
   { key: 'salaryExpectation', label: 'Salary expectation', placeholder: 'e.g. £45,000' },
   { key: 'startDate', label: 'Earliest start date', placeholder: 'e.g. Immediately' },
   { key: 'relocate', label: 'Willing to relocate?', placeholder: 'Yes / No' },
+  { key: 'fullTime', label: 'Available to work full time (40 hours per week)?', placeholder: 'Yes / No' },
+  { key: 'weekends', label: 'Able to work weekends?', placeholder: 'Yes / No' },
+  { key: 'criminalConvictions', label: 'Any unspent criminal convictions?', placeholder: 'Yes / No' },
+  { key: 'employeeReferral', label: 'Did a current employee recommend you?', placeholder: 'No / their name' },
 ]
 
 /**
@@ -134,6 +145,7 @@ export const DEFAULT_EXTENSION_SYNONYMS: Record<ProfileKey, string[]> = {
   city: ['city', 'town', 'town / city'],
   postcode: ['postcode', 'post code', 'zip', 'zip code', 'postal code'],
   country: ['country', 'country of residence'],
+  county: ['county', 'state', 'region', 'province', 'state province', 'county state'],
   location: ['location', 'current location', 'where are you based', 'based in'],
   linkedin: ['linkedin', 'linkedin profile', 'linkedin url'],
   website: ['website', 'portfolio', 'personal website', 'portfolio url', 'other website'],
@@ -146,6 +158,10 @@ export const DEFAULT_EXTENSION_SYNONYMS: Record<ProfileKey, string[]> = {
   salaryExpectation: ['salary', 'salary expectation', 'expected salary', 'desired salary', 'compensation', 'pay expectation'],
   startDate: ['start date', 'earliest start', 'available to start', 'availability', 'when can you start'],
   relocate: ['relocate', 'relocation', 'willing to relocate'],
+  fullTime: ['full time', 'work full time', '40 hours', 'hours per week', 'full time hours'],
+  weekends: ['weekend', 'work weekends', 'work on weekends', 'weekend work'],
+  criminalConvictions: ['criminal conviction', 'unspent criminal', 'unspent conviction', 'criminal record', 'been convicted', 'criminal offence', 'criminal offense'],
+  employeeReferral: ['current employee recommend', 'employee recommend', 'employee referral', 'referred by', 'recommended by', 'recommend you for this job'],
   gender: ['gender', 'sex'],
   genderSameAsBirth: ['same as assigned at birth', 'same as the sex you were assigned', 'transgender'],
   pronouns: ['pronouns', 'pronoun'],

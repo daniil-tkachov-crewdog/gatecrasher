@@ -67,4 +67,4 @@ export function planFill(fields: FormFieldInfo[], profile: Profile, settings: Se
 
 /** Normalised label of a field, used to tell the user which fields need them. */
 export const fieldTitle = (f: Pick<FormFieldInfo, 'label' | 'placeholder' | 'hint'>): string =>
-  (f.label || f.placeholder || f.hint).replace(/\s+/g, ' ').replace(/\s*\*\s*$/, '').trim().slice(0, 120);
+  (f.label || f.placeholder || f.hint).replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').replace(/\s*\*\s*$/, '').trim().slice(0, 120);

@@ -11,7 +11,8 @@ export interface ReadField {
 }
 
 const MAX_FIELDS = 200;
-const txt = (s: unknown) => String(s ?? '').replace(/\s+/g, ' ').trim();
+// Some sites put raw HTML in label text ("Salary?<a style=…>*</a>"): tags are dropped.
+const txt = (s: unknown) => String(s ?? '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
 
 /** Every element matching sel, inside open shadow roots too. */
 export function deepAll<T extends Element = HTMLElement>(sel: string, root: Document | ShadowRoot = document): T[] {
