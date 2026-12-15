@@ -9,7 +9,7 @@ import { workflowRoutes } from './workflow.js';
 import { browserRoutes } from './browser.js';
 import { adminRoutes } from './admin.js';
 import { extensionRoutes } from './extension.js';
-import { uiConfig } from '../lib/admin-store.js';
+import { getStepSettings, uiConfig } from '../lib/admin-store.js';
 import { uiBlockedBy } from '@gatecrasher/scripts/contracts';
 
 /** All backend endpoints live under /api. Pipeline routes (job search, CV, applications) go here. */
@@ -23,9 +23,12 @@ export const apiRoutes: FastifyPluginAsync = async (app) => {
   app.get('/health', async () => ({ status: 'ok' }));
 
   // Admin → UI: the website's page content and hidden pages (public, no sign-in).
+  // {limit} anywhere in the text = the Free plan's monthly applications (Admin → Extension).
   app.get('/ui', async (_req, reply) => {
     reply.header('Cache-Control', 'no-cache');
-    return uiConfig(app.supabase ?? undefined);
+    const ui = await uiConfig(app.supabase ?? undefined);
+    const limit = app.supabase ? (await getStepSettings(app.supabase, 'extension').catch(() => null))?.freeMonthlySubmits : undefined;
+    return JSON.parse(JSON.stringify(ui).replaceAll('{limit}', String(limit ?? 25)));
   });
 
   // A page hidden in Admin → UI is unreachable: its API routes answer 404 whoever calls them.

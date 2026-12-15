@@ -17,60 +17,63 @@ const FeatureIcon = ({ d, children }: { d?: string; children?: ReactNode }) => (
   </span>
 );
 const anchorId = (a: string) => a.trim() || undefined;
-
-// Live run demo in the hero (illustrative only).
-const STAGES = [
-  { label: 'Found', tone: 'found' },
-  { label: 'Tailoring CV', tone: 'busy' },
-  { label: 'Filling form', tone: 'busy' },
-  { label: 'Applied', tone: 'done' },
-] as const;
-const SEQ = [0, 1, 2, 3, 3, 3];
-const DEMO_RUNS: [string, string, string, number][] = [
-  ['Senior Product Designer', 'Lumen Labs', 'careers.lumen.io', 0],
-  ['Design Lead', 'Northwind', 'northwind.com/careers', 2],
-  ['UX Researcher', 'Halcyon Health', 'jobs.halcyon.health', 4],
-  ['Product Designer II', 'Foxglove', 'foxglove.dev/jobs', 1],
-  ['Staff Designer', 'Tessellate', 'tessellate.io/careers', 3],
+const CARD_ICONS = [
+  'M13 2 3 14h9l-1 8 10-12h-9z',
+  'M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01',
+  'M21.4 11.6 12.2 20.8a6 6 0 0 1-8.5-8.5l9.2-9.2a4 4 0 0 1 5.7 5.7l-9.2 9.2a2 2 0 0 1-2.8-2.8l8.5-8.5',
+  'M12 3l1.9 5.8H20l-4.9 3.6 1.9 5.8L12 14.6l-5 3.6 1.9-5.8L4 8.8h6.1z',
+  'M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z',
+  'M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18',
 ];
 
-function LiveRun() {
+// Autofill demo in the hero (illustrative only): the form fills field by field, coloured like the extension does.
+const DEMO_FIELDS: [string, string, 'script' | 'ai' | 'cv'][] = [
+  ['Full name', 'Alex Morgan', 'script'],
+  ['Email', 'alex.morgan@email.com', 'script'],
+  ['Phone', '07700 900123', 'script'],
+  ['Right to work in the UK?', 'Yes', 'script'],
+  ['CV', 'Alex_Morgan_CV.pdf', 'cv'],
+  ['Why do you want to join Lumen Labs?', 'I have spent five years building design systems…', 'ai'],
+];
+const DEMO_STEPS = DEMO_FIELDS.length + 4;
+const TONE = { script: 'done', cv: 'done', ai: 'busy' } as const;
+
+function AutofillDemo() {
   const [tick, setTick] = useState(0);
   useEffect(() => {
-    const iv = setInterval(() => setTick((t) => t + 1), 1500);
+    const iv = setInterval(() => setTick((t) => (t + 1) % DEMO_STEPS), 700);
     return () => clearInterval(iv);
   }, []);
-  const rows = DEMO_RUNS.map(([role, co, url, off]) => ({ role, co, url, ...STAGES[SEQ[(tick + off) % SEQ.length] ?? 0]! }));
-  const active = rows.find((r) => r.label === 'Filling form') ?? rows.find((r) => r.label === 'Tailoring CV') ?? rows[0]!;
-  const pct = [18, 46, 72, 94][tick % 4] ?? 0;
+  const filled = Math.max(0, Math.min(DEMO_FIELDS.length, tick - 1));
+  const done = filled === DEMO_FIELDS.length;
+  const pct = Math.round((filled / DEMO_FIELDS.length) * 100);
 
   return (
     <div className="l-demo" aria-hidden="true">
       <div className="l-demo__glow" />
       <div className="l-demo__frame">
         <div className="l-demo__top">
-          <div className="l-demo__status"><span className="l-dot l-dot--ring" />Run in progress</div>
-          <span className="l-demo__tokens">{186 - Math.floor(tick / 6)} tokens</span>
+          <div className="l-demo__status"><span className="l-dot l-dot--ring" />{done ? 'Form filled: check it, then click Apply' : tick === 0 ? 'Autofill with Gatecrasher' : 'Filling…'}</div>
+          <span className="l-demo__tokens">Alt+Shift+F</span>
         </div>
         <div className="l-browser">
           <div className="l-browser__bar">
             <div className="l-browser__lights"><span /><span /><span /></div>
-            <div className="l-url">{active.url}/apply</div>
+            <div className="l-url">careers.lumen.io/jobs/senior-product-designer/apply</div>
           </div>
           <div className="l-browser__progress">
-            <div className="l-browser__step"><span>{active.label} · {active.co}</span><span>{pct}%</span></div>
+            <div className="l-browser__step"><span>Senior Product Designer · Lumen Labs</span><span>{pct}%</span></div>
             <div className="l-bar"><div style={{ width: `${pct}%` }} /></div>
           </div>
         </div>
         <ul className="l-runs">
-          {rows.map((r) => (
-            <li key={r.role} className={`l-run${r.tone === 'busy' ? ' l-run--active' : ''}`}>
-              <span className="l-avatar">{r.co[0]}</span>
+          {DEMO_FIELDS.map(([label, value, how], i) => (
+            <li key={label} className={`l-run${i === filled && !done ? ' l-run--active' : ''}`}>
               <div className="l-run__text">
-                <div className="l-run__role">{r.role}</div>
-                <div className="l-run__meta">{r.co} · {r.url}</div>
+                <div className="l-run__meta">{label}</div>
+                <div className="l-run__role">{i < filled ? value : '\u00a0'}</div>
               </div>
-              <span className={`l-badge l-badge--${r.tone}`}>{r.label}</span>
+              {i < filled && <span className={`l-badge l-badge--${TONE[how]}`}>{how === 'ai' ? 'AI: check it' : how === 'cv' ? 'CV attached' : 'Your answer'}</span>}
             </li>
           ))}
         </ul>
@@ -225,7 +228,7 @@ function Block({ b }: { b: UiBlock }) {
               </div>
             )}
           </div>
-          {b.demo && <LiveRun />}
+          {b.demo && <AutofillDemo />}
         </section>
       );
 
@@ -397,6 +400,22 @@ function Block({ b }: { b: UiBlock }) {
                 ))}
               </ul>
             </div>
+          </div>
+        </section>
+      );
+
+    case 'cards':
+      return (
+        <section id={anchorId(b.anchor)} className="s-wrap l-section">
+          <SectionHead eyebrow={b.eyebrow} title={b.title} />
+          <div className="l-features">
+            {b.items.map((c, i) => (
+              <div key={i} className="s-card l-feature">
+                <FeatureIcon d={CARD_ICONS[i % CARD_ICONS.length]!} />
+                <h3>{c.title}</h3>
+                <p>{inline(c.text)}</p>
+              </div>
+            ))}
           </div>
         </section>
       );

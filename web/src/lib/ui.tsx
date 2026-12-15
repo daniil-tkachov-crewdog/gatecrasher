@@ -13,14 +13,17 @@ import {
   type UiPageId,
 } from '@gatecrasher/scripts/contracts';
 
-const UiContext = createContext<UiConfig>(resolveUi({}));
+/** The defaults, with {limit} (normally filled in by the server) set to the default Free limit. */
+const defaults = (): UiConfig => JSON.parse(JSON.stringify(resolveUi({})).replaceAll('{limit}', '25')) as UiConfig;
+
+const UiContext = createContext<UiConfig>(defaults());
 
 export function UiProvider({ children }: { children: ReactNode }) {
   const [config, setConfig] = useState<UiConfig | null>(null);
   useEffect(() => {
     fetch('/api/ui')
       .then((r) => (r.ok ? (r.json() as Promise<UiConfig>) : Promise.reject(new Error(r.statusText))))
-      .then(setConfig, () => setConfig(resolveUi({})));
+      .then(setConfig, () => setConfig(defaults()));
   }, []);
   if (!config) return null;
   return <UiContext.Provider value={config}>{children}</UiContext.Provider>;

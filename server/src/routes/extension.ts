@@ -11,6 +11,31 @@ import { HttpError, userStore } from '../lib/store.js';
 import { getStepSettings } from '../lib/admin-store.js';
 import { aiCredentials } from '../lib/workflow.js';
 import { zip } from '../lib/zip.js';
+import type { SupabaseClient } from '@supabase/supabase-js';
+
+/** The extension's monthly usage: Free = `limit` submitted applications per calendar month (UTC), Pro = unlimited (null). */
+export interface ExtensionUsage {
+  plan: 'free' | 'pro';
+  used: number;
+  limit: number | null;
+}
+
+export async function extensionUsage(db: SupabaseClient, userId: string): Promise<ExtensionUsage> {
+  const now = new Date();
+  const monthStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1)).toISOString();
+  const [user, count, settings] = await Promise.all([
+    db.from('users').select('plan').eq('id', userId).single(),
+    db.from('extension_submissions').select('id', { count: 'exact', head: true }).eq('user_id', userId).gte('created_at', monthStart),
+    getStepSettings(db, 'extension'),
+  ]);
+  if (user.error) throw user.error;
+  if (count.error) throw count.error;
+  const plan = user.data.plan === 'pro' ? 'pro' : 'free';
+  return { plan, used: count.count ?? 0, limit: plan === 'pro' ? null : settings.freeMonthlySubmits };
+}
+
+const overLimit = (u: ExtensionUsage) => u.limit !== null && u.used >= u.limit;
+const limitMessage = (u: ExtensionUsage) => `You have used all ${u.limit} free applications this month. Upgrade to Pro for unlimited applications.`;
 
 const KINDS = new Set(['text', 'email', 'tel', 'url', 'number', 'date', 'textarea', 'select', 'radio', 'checkbox', 'file', 'combobox']);
 
@@ -80,6 +105,21 @@ export const extensionRoutes: FastifyPluginAsync = async (app) => {
     return rest;
   });
 
+  /** This month's submitted applications and the plan's limit (the extension checks it before filling). */
+  app.get('/usage', { preHandler: app.requireAuth }, async (req) => extensionUsage(db(), req.user!.id));
+
+  /** The user submitted a form the extension filled: counts one application towards the monthly limit. */
+  app.post('/submit', { preHandler: app.requireAuth }, async (req) => {
+    const userId = req.user!.id;
+    const usage = await extensionUsage(db(), userId);
+    if (overLimit(usage)) throw new HttpError(402, limitMessage(usage));
+    const url = String((req.body as { url?: unknown } | null)?.url ?? '').slice(0, 2000);
+    const { error } = await db().from('extension_submissions').insert({ user_id: userId, url });
+    if (error) throw error;
+    await userStore(db(), userId).log('Extension: application submitted', url);
+    return { ...usage, used: usage.used + 1 };
+  });
+
   app.get('/answers', { preHandler: app.requireAuth }, async (req) => userStore(db(), req.user!.id).get('extension_answers'));
 
   app.put('/answers', { preHandler: app.requireAuth }, async (req) => {
@@ -98,6 +138,8 @@ export const extensionRoutes: FastifyPluginAsync = async (app) => {
     const settings = await getStepSettings(db(), 'extension');
     if (!settings.enabled) throw new HttpError(403, 'The extension is switched off');
     const userId = req.user!.id;
+    const usage = await extensionUsage(db(), userId);
+    if (overLimit(usage)) throw new HttpError(402, limitMessage(usage));
     const cost = settings.tokensPerAiFill;
     if (cost > 0) {
       const { data, error } = await db().from('users').select('tokens').eq('id', userId).single();

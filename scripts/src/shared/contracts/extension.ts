@@ -106,6 +106,8 @@ export interface ExtensionSettings {
   answer: AiPromptSettings
   /** Tokens charged each time the AI fills fields on a page (0 = free). */
   tokensPerAiFill: number
+  /** Applications a Free-plan user may submit with the extension each calendar month (Pro = unlimited). */
+  freeMonthlySubmits: number
 }
 
 /** Placeholders of the extension's AI prompt. */

@@ -169,6 +169,34 @@ async function ensureContent(tabId: number): Promise<boolean> {
   }
 }
 
+interface Usage {
+  plan: 'free' | 'pro';
+  used: number;
+  limit: number | null;
+}
+
+/**
+ * Tabs whose form the extension filled: their next submit counts as one application (then disarmed). Kept in
+ * chrome.storage.session, since the service worker may sleep while the user checks the form.
+ */
+const armKey = (tabId: number) => `armed:${tabId}`;
+const arm = (tabId: number) => chrome.storage.session.set({ [armKey(tabId)]: true });
+const disarm = (tabId: number) => chrome.storage.session.remove(armKey(tabId));
+
+async function submitted(tabId: number, url: string) {
+  const key = armKey(tabId);
+  if (!(await chrome.storage.session.get(key))[key]) return;
+  await disarm(tabId);
+  try {
+    const u = await api<Usage>('/extension/submit', { method: 'POST', body: JSON.stringify({ url }) });
+    if (u.limit !== null) await notice(tabId, `Application counted: ${u.used} of ${u.limit} free applications used this month.`);
+  } catch (e) {
+    await notice(tabId, e instanceof Error ? e.message : 'Could not count this application');
+  }
+}
+
+chrome.tabs.onRemoved.addListener((tabId) => void disarm(tabId));
+
 async function fillTab(tabId: number) {
   if (!(await ensureContent(tabId))) return;
   const s = await session();
@@ -180,6 +208,10 @@ async function fillTab(tabId: number) {
   try {
     const config = await getConfig();
     if (!config.enabled) return void (await notice(tabId, 'The Gatecrasher extension is switched off for now.'));
+    const usage = await api<Usage>('/extension/usage');
+    if (usage.limit !== null && usage.used >= usage.limit) {
+      return void (await notice(tabId, `You have used all ${usage.limit} free applications this month. Upgrade to Pro for unlimited applications.`, `${s.conn.apiBase}/pricing`));
+    }
   } catch (e) {
     return void (await notice(tabId, e instanceof Error ? e.message : 'Could not reach Gatecrasher'));
   }
@@ -239,6 +271,7 @@ async function handle(msg: ToBackground, sender: chrome.runtime.MessageSender): 
     case 'aiAnswer':
       return api('/extension/answer', { method: 'POST', body: JSON.stringify({ fields: msg.fields, pageText: msg.pageText }) });
     case 'frameResult':
+      if (tabId !== undefined && msg.result.script + msg.result.ai + msg.result.cv > 0) await arm(tabId);
       if (tabId !== undefined) await send(tabId, { type: 'showResult', result: msg.result }, 0);
       return { ok: true };
     case 'formDetected':
@@ -246,6 +279,9 @@ async function handle(msg: ToBackground, sender: chrome.runtime.MessageSender): 
       return { ok: true };
     case 'fillTab':
       if (tabId !== undefined) await fillTab(tabId);
+      return { ok: true };
+    case 'submitted':
+      if (tabId !== undefined) await submitted(tabId, msg.url);
       return { ok: true };
   }
 }

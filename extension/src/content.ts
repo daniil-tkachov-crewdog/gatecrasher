@@ -78,6 +78,7 @@ async function runFill() {
   try {
     const fields = readFields();
     if (!fields.length) return;
+    watchSubmit();
     const data = await bg<FillData>({ type: 'fillData' });
     if (isError(data)) {
       result.error = data.error === 'not_connected' ? 'Connect the extension on the Gatecrasher Extension tab first.' : data.error;
@@ -134,6 +135,33 @@ async function runFill() {
   } finally {
     filling = false;
   }
+}
+
+// ── submit: counts one application (the background ignores it unless this tab was filled) ─────────────────────────
+
+/** Button words that send the application; "next" / "continue" / "save" steps of a multi-page form don't count. */
+const SUBMIT_WORDS = /\b(submit|apply|send|finish|complete)\b/i;
+const NOT_SUBMIT = /\b(next|continue|save|back|previous|cancel|upload|attach|sign in|log in|linkedin|indeed)\b/i;
+let watchingSubmit = false;
+
+function isSubmitButton(el: Element | null): boolean {
+  const b = el?.closest<HTMLElement>('button, input[type=submit], [role=button], a');
+  if (!b) return false;
+  const text = (b.innerText || (b as HTMLInputElement).value || b.getAttribute('aria-label') || '').trim().slice(0, 80);
+  return SUBMIT_WORDS.test(text) && !NOT_SUBMIT.test(text);
+}
+
+function watchSubmit() {
+  if (watchingSubmit) return;
+  watchingSubmit = true;
+  const report = () => void bg({ type: 'submitted', url: location.href });
+  document.addEventListener('click', (e) => {
+    if (e.isTrusted && isSubmitButton(e.composedPath()[0] as Element)) report();
+  }, true);
+  document.addEventListener('submit', (e) => {
+    const submitter = (e as SubmitEvent).submitter;
+    if (e.isTrusted && (!submitter || isSubmitButton(submitter))) report();
+  }, true);
 }
 
 // ── start ───────────────────────────────────────────────────────────────────────────────────────────────────────────
