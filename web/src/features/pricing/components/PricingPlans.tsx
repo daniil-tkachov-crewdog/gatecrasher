@@ -1,8 +1,9 @@
 import { useState } from 'react';
+import { Link } from 'react-router-dom';
 import { fill, usePricing } from '../../../lib/ui';
 
-// Plans and the custom-token card come from Admin → UI → Pricing. 1 token = 1 full application.
-// Not wired to a payment provider yet.
+// Plans and the custom-token card come from Admin → UI → Pricing. The Free plan's button opens the Extension tab;
+// the others are not wired to a payment provider yet.
 export function PricingPlans({ headingLevel = 'h2' }: { headingLevel?: 'h2' | 'h3' }) {
   const p = usePricing();
   const min = p.minTokens;
@@ -28,7 +29,9 @@ export function PricingPlans({ headingLevel = 'h2' }: { headingLevel?: 'h2' | 'h
               <span className="p-plan__per">{plan.per}</span>
             </div>
             <p className="p-plan__note">{plan.note}</p>
-            {plan.cta && (
+            {plan.cta && plan.id === 'free' ? (
+              <Link to="/app/extension" className="s-btn s-btn--block">{plan.cta}</Link>
+            ) : plan.cta && (
               <button type="button" className={`s-btn s-btn--block ${plan.featured ? 's-btn--acc' : ''}`} onClick={() => setPicked(plan.name)}>
                 {plan.cta}
               </button>

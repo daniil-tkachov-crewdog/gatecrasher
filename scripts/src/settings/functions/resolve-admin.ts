@@ -164,6 +164,7 @@ const CLEANERS: { [K in AdminStep]: (v: unknown, d: AdminSettings[K]) => AdminSe
       sensitiveWords: words(s.sensitiveWords, d.sensitiveWords, 200),
       answer: aiPrompt(s.answer, d.answer),
       tokensPerAiFill: int(s.tokensPerAiFill, d.tokensPerAiFill, 0, 100),
+      freeMonthlySubmits: int(s.freeMonthlySubmits, d.freeMonthlySubmits, 0, 100000),
     };
   },
 };

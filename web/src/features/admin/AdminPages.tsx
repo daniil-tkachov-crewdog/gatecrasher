@@ -11,7 +11,7 @@ function useUsers() {
   useEffect(() => {
     adminApi.users().then(setUsers, (e: unknown) => setError(e instanceof Error ? e.message : 'Failed to load users'));
   }, []);
-  return { users, error };
+  return { users, setUsers, error, setError };
 }
 
 const fmt = (d: string | null) => (d ? new Date(d).toLocaleString() : '—');
@@ -34,10 +34,19 @@ export function AdminDashboardPage() {
   );
 }
 
-const PLAN_LABEL: Record<UserPlan, string> = { freemium: 'Freemium', pro: 'Pro', custom: 'Custom tokens' };
+const PLAN_LABEL: Record<UserPlan, string> = { freemium: 'Free', pro: 'Pro', custom: 'Custom tokens' };
 
 export function AdminUsersPage() {
-  const { users, error } = useUsers();
+  const { users, setUsers, error, setError } = useUsers();
+  const setPlan = async (id: string, plan: 'freemium' | 'pro') => {
+    setError(null);
+    try {
+      const r = await adminApi.setPlan(id, plan);
+      setUsers((list) => list && list.map((u) => (u.id === id ? { ...u, plan: r.plan } : u)));
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not change the plan');
+    }
+  };
   return (
     <div className="gc-stack">
       <PageHeader title="Users" description={users ? `${users.length} registered users.` : 'All registered users.'} />
@@ -46,14 +55,21 @@ export function AdminUsersPage() {
         <div className="admin-grid">
           <table>
             <thead>
-              <tr><th>Email</th><th>Name</th><th>Status</th><th>Created</th></tr>
+              <tr><th>Email</th><th>Name</th><th>Plan</th><th>Applications this month</th><th>Created</th></tr>
             </thead>
             <tbody>
               {users.map((u) => (
                 <tr key={u.id}>
                   <td title={u.email}>{u.email}</td>
                   <td title={u.name}>{u.name || <span className="admin-grid__null">NULL</span>}</td>
-                  <td><span className={`admin-plan admin-plan--${u.plan}`}>{PLAN_LABEL[u.plan]}</span></td>
+                  <td>
+                    <select className={`admin-plan admin-plan--${u.plan}`} value={u.plan} onChange={(e) => void setPlan(u.id, e.target.value as 'freemium' | 'pro')} aria-label={`Plan of ${u.email}`}>
+                      {u.plan === 'custom' && <option value="custom" disabled>{PLAN_LABEL.custom}</option>}
+                      <option value="freemium">{PLAN_LABEL.freemium}</option>
+                      <option value="pro">{PLAN_LABEL.pro}</option>
+                    </select>
+                  </td>
+                  <td>{u.submittedThisMonth}</td>
                   <td title={u.createdAt}>{fmt(u.createdAt)}</td>
                 </tr>
               ))}

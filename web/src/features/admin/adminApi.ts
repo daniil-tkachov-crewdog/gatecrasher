@@ -29,6 +29,8 @@ export type UserPlan = 'freemium' | 'pro' | 'custom';
 export interface AdminUser {
   id: string;
   plan: UserPlan;
+  /** Applications submitted with the extension this month. */
+  submittedThisMonth: number;
   email: string;
   name: string;
   createdAt: string;
@@ -65,6 +67,7 @@ export const adminApi = {
     call<{ token: string; expiresAt: number }>('/login', { method: 'POST', body: JSON.stringify({ username, password }) }),
   me: () => call<{ username: string }>('/me'),
   users: () => call<AdminUser[]>('/users'),
+  setPlan: (id: string, plan: 'freemium' | 'pro') => call<{ plan: UserPlan }>(`/users/${encodeURIComponent(id)}/plan`, { method: 'PUT', body: JSON.stringify({ plan }) }),
   ai: () => call<AdminAiInfo>('/ai'),
   checkAi: () => call<AdminAiInfo>('/ai/check', { method: 'POST' }),
   stepSettings: <T>(step: string) => call<T>(`/workflow/${step}/settings`),

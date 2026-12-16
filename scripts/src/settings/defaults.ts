@@ -101,5 +101,6 @@ export const ADMIN_DEFAULTS: { [K in AdminStep]: () => AdminSettings[K] } = {
     // Web search off: the answers come from the CV and the page.
     answer: { prompt: EXTENSION_ANSWER_PROMPT_TEMPLATE, model: '', webSearch: false },
     tokensPerAiFill: 0,
+    freeMonthlySubmits: 25,
   }),
 };

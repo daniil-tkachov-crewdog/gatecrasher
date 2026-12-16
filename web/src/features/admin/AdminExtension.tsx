@@ -73,6 +73,10 @@ export function AdminExtensionPage() {
             />
             <NumberField label="Tokens per AI fill" hint="Charged from the user's tokens each time the AI fills a page (0 = free)." value={v.tokensPerAiFill} min={0} max={100} onChange={(tokensPerAiFill) => s.setValue({ ...v, tokensPerAiFill })} />
           </Card>
+          <Card>
+            <Section title="Free plan limit" intro="Applications a Free user can submit with the extension each calendar month. Pro is unlimited. Shown on the website wherever the text says {limit}." />
+            <NumberField label="Free applications per month" hint="Counted when the user submits a form the extension filled." value={v.freeMonthlySubmits} min={0} max={100000} onChange={(freeMonthlySubmits) => s.setValue({ ...v, freeMonthlySubmits })} />
+          </Card>
           <SaveRow dirty={!same(v, s.saved)} busy={s.busy} error={s.error} onSave={() => void s.save(v)} onCancel={s.cancel} />
           <Card>
             <Section title="Scripts" intro="The code the extension runs." />

@@ -152,6 +152,12 @@ export const adminRoutes: FastifyPluginAsync = async (app) => {
     const plans = new Map<string, unknown>();
     const { data: rows } = await app.supabase.from('users').select('id, plan');
     for (const r of rows ?? []) plans.set(r.id as string, r.plan);
+    // Applications submitted with the extension this calendar month (UTC).
+    const now = new Date();
+    const monthStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1)).toISOString();
+    const used = new Map<string, number>();
+    const { data: subs } = await app.supabase.from('extension_submissions').select('user_id').gte('created_at', monthStart).limit(100000);
+    for (const r of subs ?? []) used.set(r.user_id as string, (used.get(r.user_id as string) ?? 0) + 1);
     for (let page = 1; ; page++) {
       const { data, error } = await app.supabase.auth.admin.listUsers({ page, perPage: 1000 });
       if (error) throw error;
@@ -161,6 +167,7 @@ export const adminRoutes: FastifyPluginAsync = async (app) => {
           email: u.email ?? '',
           name: (u.user_metadata?.full_name as string | undefined) ?? '',
           plan: planOf(plans.get(u.id)),
+          submittedThisMonth: used.get(u.id) ?? 0,
           createdAt: u.created_at,
           lastSignInAt: u.last_sign_in_at ?? null,
           confirmed: Boolean(u.email_confirmed_at),
@@ -169,6 +176,16 @@ export const adminRoutes: FastifyPluginAsync = async (app) => {
       if (data.users.length < 1000) break;
     }
     return users;
+  });
+
+  /** Sets a user's plan (no payment provider yet: Pro is switched on here by hand). */
+  app.put<{ Params: { id: string }; Body: { plan?: string } }>('/users/:id/plan', { preHandler: requireAdmin }, async (req, reply) => {
+    if (!app.supabase) return reply.code(503).send({ error: 'Supabase is not configured on the server' });
+    const plan = req.body?.plan === 'pro' ? 'pro' : req.body?.plan === 'freemium' ? 'free' : null;
+    if (!plan) return reply.code(400).send({ error: 'Invalid plan' });
+    const { error } = await app.supabase.from('users').update({ plan }).eq('id', req.params.id);
+    if (error) throw error;
+    return { plan: planOf(plan) };
   });
 };
 
@@ -179,6 +196,8 @@ const planOf = (v: unknown): UserPlan => (v === 'pro' || v === 'custom' ? v : 'f
 export interface AdminUser {
   id: string;
   plan: UserPlan;
+  /** Applications submitted with the extension this month. */
+  submittedThisMonth: number;
   email: string;
   name: string;
   createdAt: string;
