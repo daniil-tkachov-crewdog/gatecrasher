@@ -31,6 +31,9 @@ export interface ExtensionAnswers {
   weekends: string
   criminalConvictions: string
   employeeReferral: string
+  hearAboutUs: string
+  drivingLicence: string
+  securityClearance: string
   /** Questions the user answered once ("How did you hear about us?" → "LinkedIn"). */
   custom: { question: string; answer: string }[]
 }
@@ -64,6 +67,9 @@ export const EXTENSION_ANSWER_FIELDS: { key: ExtensionAnswerKey; label: string; 
   { key: 'weekends', label: 'Able to work weekends?', placeholder: 'Yes / No' },
   { key: 'criminalConvictions', label: 'Any unspent criminal convictions?', placeholder: 'Yes / No' },
   { key: 'employeeReferral', label: 'Did a current employee recommend you?', placeholder: 'No / their name' },
+  { key: 'hearAboutUs', label: 'How did you hear about the job?', placeholder: 'e.g. LinkedIn' },
+  { key: 'drivingLicence', label: 'Do you have a driving licence and a car?', placeholder: 'Yes / No' },
+  { key: 'securityClearance', label: 'Security clearance you hold', placeholder: 'e.g. None / SC / DV' },
 ]
 
 /**
@@ -161,6 +167,9 @@ export const DEFAULT_EXTENSION_SYNONYMS: Record<ProfileKey, string[]> = {
   fullTime: ['full time', 'work full time', '40 hours', 'hours per week', 'full time hours'],
   weekends: ['weekend', 'work weekends', 'work on weekends', 'weekend work'],
   criminalConvictions: ['criminal conviction', 'unspent criminal', 'unspent conviction', 'criminal record', 'been convicted', 'criminal offence', 'criminal offense'],
+  hearAboutUs: ['hear about', 'how did you hear', 'where did you hear', 'how did you find', 'where did you find', 'find out about', 'source', 'referral source', 'how did you learn'],
+  drivingLicence: ['driving licence', 'driving license', 'drivers licence', 'drivers license', 'driver s license', 'driver s licence', 'full licence', 'own car', 'access to a car', 'own transport', 'access to a vehicle'],
+  securityClearance: ['security clearance', 'clearance', 'level of clearance', 'clearance level', 'vetting', 'sc cleared', 'dv cleared'],
   employeeReferral: ['current employee recommend', 'employee recommend', 'employee referral', 'referred by', 'recommended by', 'recommend you for this job'],
   gender: ['gender', 'sex'],
   genderSameAsBirth: ['same as assigned at birth', 'same as the sex you were assigned', 'transgender'],

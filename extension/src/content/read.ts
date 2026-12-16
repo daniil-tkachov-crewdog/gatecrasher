@@ -49,6 +49,21 @@ function labelFor(el: HTMLElement): HTMLElement | null {
   return el.closest('label');
 }
 
+/** Joins label parts, dropping repeats ("Salary* Salary" → "Salary*"): a part inside another part is left out. */
+function dedupe(parts: string[]): string {
+  const clean = parts.map(txt).filter(Boolean);
+  const key = (p: string) => p.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+  const kept: string[] = [];
+  for (const p of clean) {
+    const k = key(p);
+    if (!k) continue;
+    if (kept.some((q) => key(q).includes(k))) continue;
+    for (let i = kept.length - 1; i >= 0; i--) if (k.includes(key(kept[i]!))) kept.splice(i, 1);
+    kept.push(p);
+  }
+  return kept.join(' ');
+}
+
 /** The question of a control: aria-labelledby, <label>, aria-label, placeholder, title, then nearby short text. */
 export function labelOf(el: HTMLElement, own = true): string {
   const parts: string[] = [];
@@ -69,7 +84,7 @@ export function labelOf(el: HTMLElement, own = true): string {
       }
     }
   }
-  return txt(parts.join(' ')).slice(0, 300);
+  return dedupe(parts).slice(0, 300);
 }
 
 /** The question of a radio / checkbox group: legend, radiogroup label, or the text just above the first option. */
@@ -193,7 +208,8 @@ export function readFields(): ReadField[] {
     const picked = members.find((m) => m.getAttribute('aria-checked') === 'true');
     add(group, { kind: 'radio', label: labelOf(group, false) || groupLabel(members), hint: group.id, placeholder: '', autocomplete: '', required: group.getAttribute('aria-required') === 'true', options: members.map(optionLabel), value: picked ? optionLabel(picked) : '' }, members);
   }
-  return out;
+  // Page order (groups were added last): "If yes, please provide details" must follow its question.
+  return out.sort((a, b) => (a.el === b.el ? 0 : a.el.compareDocumentPosition(b.el) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1));
 }
 
 /** This frame's text (job advert + form), for the AI. */

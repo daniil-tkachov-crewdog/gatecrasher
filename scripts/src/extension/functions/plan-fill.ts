@@ -7,6 +7,11 @@ import { pickOption } from './pick-option';
 import { hasPhrase, normalize, wordOverlap } from './text';
 
 const CV_WORDS = ['cv', 'resume', 'résumé', 'curriculum vitae'];
+/** A file input about one of these is not the CV. */
+const OTHER_FILE_WORDS = ['cover letter', 'covering letter', 'portfolio', 'transcript', 'certificate', 'photo', 'picture', 'passport', 'other', 'additional', 'supporting'];
+/** "If yes, please provide details": a follow-up of the question just before it. */
+const FOLLOW_UP = /^(if (yes|so|applicable|you answered yes)|please (give|provide) (details|more)|details\b|provide details)/i;
+const NO = /^(no|n|none|false|i do not|i don t|i am not)\b/i;
 const YES = /^(yes|y|true|i am|i do|i will)\b/i;
 /** A saved custom question answers a field when this share of their words match. */
 const CUSTOM_MATCH = 0.6;
@@ -18,13 +23,12 @@ export function isSensitive(label: string, words: string[]): boolean {
 
 type Settings = Pick<ExtensionSettings, 'synonyms' | 'sensitiveWords'>;
 
-function decide(field: FormFieldInfo, profile: Profile, settings: Settings): FillDecision {
+function decide(field: FormFieldInfo, profile: Profile, settings: Settings, cvInput: string | null): FillDecision {
   const { id, kind } = field;
   const label = field.label || field.placeholder;
 
   if (kind === 'file') {
-    const text = normalize(`${label} ${field.hint}`);
-    if (CV_WORDS.some((w) => hasPhrase(text, w))) return field.value ? { id, by: 'skip' } : { id, by: 'cv' };
+    if (id === cvInput) return field.value ? { id, by: 'skip' } : { id, by: 'cv' };
     return { id, by: 'user', reason: 'File upload' };
   }
   // Already filled by the site (or by an earlier run): leave it.
@@ -61,8 +65,39 @@ function decide(field: FormFieldInfo, profile: Profile, settings: Settings): Fil
   return key ? { id, by: 'ai', key } : { id, by: 'ai' };
 }
 
+/** The file input the CV goes into: one that names the CV, else the first one that is not about another document ("Attach"). */
+function cvInputOf(fields: FormFieldInfo[]): string | null {
+  const files = fields.filter((f) => f.kind === 'file').map((f) => ({ f, text: normalize(`${f.label || f.placeholder} ${f.hint}`) }));
+  const named = files.find((x) => CV_WORDS.some((w) => hasPhrase(x.text, w)));
+  if (named) return named.f.id;
+  return files.find((x) => !OTHER_FILE_WORDS.some((w) => hasPhrase(x.text, w)))?.f.id ?? null;
+}
+
 export function planFill(fields: FormFieldInfo[], profile: Profile, settings: Settings): FillDecision[] {
-  return fields.map((f) => decide(f, profile, settings));
+  const cvInput = cvInputOf(fields);
+  const out: FillDecision[] = [];
+  for (const [i, f] of fields.entries()) {
+    const prev = i > 0 ? out[i - 1] : undefined;
+    const prevField = fields[i - 1];
+    // "If yes, please provide details" after a question answered No: N/A.
+    if (prevField && FOLLOW_UP.test(fieldTitle(f)) && !f.value.trim() && (f.kind === 'text' || f.kind === 'textarea')) {
+      const prevValue = prev?.by === 'script' ? prev.value : prevField.value;
+      if (prevValue && NO.test(prevValue.trim())) {
+        out.push({ id: f.id, by: 'script', key: 'custom', value: 'N/A' });
+        continue;
+      }
+    }
+    out.push(decide(f, profile, settings, cvInput));
+  }
+  return out;
+}
+
+/** The question for the AI: a follow-up ("If yes, please provide details") carries the question before it. */
+export function aiQuestion(fields: FormFieldInfo[], i: number): string {
+  const f = fields[i]!;
+  const title = fieldTitle(f);
+  const prev = fields[i - 1];
+  return prev && FOLLOW_UP.test(title) ? `${fieldTitle(prev)} → ${title}` : title;
 }
 
 /** Normalised label of a field, used to tell the user which fields need them. */

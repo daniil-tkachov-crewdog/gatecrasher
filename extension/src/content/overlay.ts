@@ -119,8 +119,8 @@ export function addResult(r: FrameResult) {
     card(`<h3>Form filled — check it, then click Apply</h3>
       <div class="row"><span><span class="dot" style="background:#22c55e"></span>${sum('script')} from your answers</span>
       <span><span class="dot" style="background:#f59e0b"></span>${sum('ai')} by AI</span>${sum('cv') ? `<span>📎 CV attached</span>` : ''}</div>
-      ${needs.length ? `<div style="margin-top:6px"><span class="dot" style="background:#ef4444"></span><b>${needs.length} need you:</b><ul>${needs.slice(0, 30).map((n) => `<li>${esc(n)}</li>`).join('')}</ul></div>` : ''}
-      ${errors.map((e) => `<div style="margin-top:6px;color:#b91c1c">${esc(e)}</div>`).join('')}`);
+      ${errors.map((e) => `<div style="margin-top:6px;color:#b91c1c"><b>${esc(e)}</b></div>`).join('')}
+      ${needs.length ? `<div style="margin-top:6px"><span class="dot" style="background:#ef4444"></span><b>${needs.length} need you:</b><ul>${needs.slice(0, 30).map((n) => `<li>${esc(n)}</li>`).join('')}</ul></div>` : ''}`);
     resetButton();
   }, 1_200);
 }

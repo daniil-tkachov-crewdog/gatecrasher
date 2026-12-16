@@ -1,8 +1,8 @@
 // Content script, in every frame: auto-detects application forms (floating button in the top frame), fills the form
 // when the icon / shortcut / button asks, and on the Gatecrasher site passes the sign-in hand-off to the background.
-import { detectScore, fieldTitle, matchKey, planFill, type AiField, type FillDecision } from '@gatecrasher/scripts/extension';
+import { aiQuestion, detectScore, fieldTitle, matchKey, planFill, type AiField, type FillDecision } from '@gatecrasher/scripts/extension';
 import { isError, type AiFieldAnswer, type ExtState, type FillData, type FrameResult, type Reply, type ToBackground, type ToContent } from './messages';
-import { attachCv, fillField } from './content/fill';
+import { attachCv, fillField, readDropdownOptions } from './content/fill';
 import { addResult, mark, showButton, showNotice } from './content/overlay';
 import { deepAll, pageText, readFields, visible, type ReadField } from './content/read';
 
@@ -70,6 +70,8 @@ function watchForForm(config: NonNullable<ExtState['config']>) {
 // ── fill ────────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 let filling = false;
+/** Most custom dropdowns opened to read their options. */
+const MAX_DROPDOWNS = 25;
 
 async function runFill() {
   if (filling) return;
@@ -83,11 +85,21 @@ async function runFill() {
       result.error = data.error === 'not_connected' ? 'Connect the extension on the Gatecrasher Extension tab first.' : data.error;
       return void bg({ type: 'frameResult', result });
     }
+    // Custom dropdowns list their options only while open: read them first, so the script and the AI can choose.
+    let opened = 0;
+    for (const f of fields) {
+      if (f.info.kind !== 'combobox' || f.info.options.length || f.info.value || opened >= MAX_DROPDOWNS) continue;
+      opened++;
+      f.info.options = await readDropdownOptions(f);
+    }
     const byId = new Map(fields.map((f) => [f.info.id, f]));
-    const plan = planFill(fields.map((f) => f.info), data.profile, data.config);
+    const index = new Map(fields.map((f, i) => [f.info.id, i]));
+    const infos = fields.map((f) => f.info);
+    const plan = planFill(infos, data.profile, data.config);
     const needYou = (f: ReadField, reason: string) => {
       mark(f.el, 'user', reason);
-      result.needYou.push(fieldTitle(f.info) || 'Unnamed field');
+      const title = fieldTitle(f.info) || 'Unnamed field';
+      result.needYou.push(reason.startsWith('AI suggests') ? `${title} (${reason})` : title);
     };
 
     const toAi: FillDecision[] = [];
@@ -110,7 +122,7 @@ async function runFill() {
     if (toAi.length) {
       const aiFields: AiField[] = toAi.map((d) => {
         const f = byId.get(d.id)!.info;
-        return { id: f.id, label: fieldTitle(f), kind: f.kind, options: f.options, required: f.required };
+        return { id: f.id, label: aiQuestion(infos, index.get(f.id)!), kind: f.kind, options: f.options, required: f.required };
       });
       const r = await bg<{ answers: AiFieldAnswer[] }>({ type: 'aiAnswer', fields: aiFields, pageText: pageText() });
       if (isError(r)) {
@@ -123,7 +135,7 @@ async function runFill() {
           if (a.value && (await fillField(f, a.value))) {
             mark(f.el, 'ai', 'Written by AI: check it');
             result.ai++;
-          } else needYou(f, a.askUser || 'Not filled');
+          } else needYou(f, a.value ? `AI suggests: ${a.value}` : a.askUser || 'Not filled');
         }
       }
     }

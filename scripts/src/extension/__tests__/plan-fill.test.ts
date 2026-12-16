@@ -80,6 +80,21 @@ describe('planFill', () => {
   });
 });
 
+describe('planFill: uploads and follow-ups', () => {
+  const profile = buildProfile({ ...DEFAULTS.extension_answers, criminalConvictions: 'No', hearAboutUs: 'LinkedIn' }, DEFAULTS.personal_info, '');
+  it('puts the CV into an "Attach" input but not a cover letter one', () => {
+    const r = planFill([field({ id: 'a', kind: 'file', label: 'Cover letter' }), field({ id: 'b', kind: 'file', label: 'Attach' })], profile, settings);
+    expect(r.map((d) => d.by)).toEqual(['user', 'cv']);
+  });
+  it('answers N/A to "If yes, please provide details" after a No', () => {
+    const r = planFill([field({ id: 'a', kind: 'radio', label: 'Do you have any unspent convictions?*', options: ['Yes', 'No'] }), field({ id: 'b', kind: 'textarea', label: 'If yes, please provide details' })], profile, settings);
+    expect(r).toMatchObject([{ by: 'script', value: 'No' }, { by: 'script', value: 'N/A' }]);
+  });
+  it('picks a saved answer in a dropdown', () => {
+    expect(planFill([field({ kind: 'combobox', label: 'How did you hear about this job?*', options: ['Indeed', 'LinkedIn'] })], profile, settings)[0]).toMatchObject({ by: 'script', value: 'LinkedIn' });
+  });
+});
+
 describe('detectScore', () => {
   it('scores an application form above the default threshold', () => {
     const s = detectScore({ url: 'https://x.com/jobs/123/apply', hasFileInput: true, hasEmail: true, hasPhone: true, hasName: true, hasLocation: false, buttons: ['Submit application'], fieldCount: 8 }, ['apply', 'jobs']);

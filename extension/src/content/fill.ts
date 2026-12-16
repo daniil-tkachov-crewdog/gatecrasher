@@ -36,7 +36,42 @@ function click(el: HTMLElement) {
 }
 
 /** Visible list options of an open dropdown (anywhere in the frame). */
-const openOptions = () => deepAll('[role=option], [role=listbox] li, [data-automation-id=promptOption]').filter(visible);
+const openOptions = () =>
+  deepAll('[role=option], [role=listbox] li, [role=menuitem], [id*="-option-"], [data-automation-id=promptOption]')
+    .filter(visible)
+    .filter((o) => (o.innerText || o.getAttribute('aria-label') || '').trim());
+
+const optionText = (o: HTMLElement) => (o.innerText || o.getAttribute('aria-label') || '').replace(/\s+/g, ' ').trim();
+
+function closeDropdown(el: HTMLElement) {
+  for (const target of [el, document.activeElement ?? el, document.body]) {
+    target?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', keyCode: 27, bubbles: true, composed: true }));
+  }
+  if (el.tagName === 'INPUT') (el as HTMLInputElement).blur();
+}
+
+/**
+ * The options of a custom dropdown (they exist only while it is open): opens it, reads the list, closes it.
+ * Typing nothing keeps an autocomplete field empty.
+ */
+export async function readDropdownOptions(f: ReadField): Promise<string[]> {
+  const el = f.el;
+  const before = new Set(openOptions());
+  try {
+    el.focus();
+    click(el);
+    if (el.tagName === 'INPUT') el.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', code: 'ArrowDown', keyCode: 40, bubbles: true, composed: true }));
+    for (let i = 0; i < 6; i++) {
+      await sleep(200);
+      const opts = openOptions().filter((o) => !before.has(o));
+      if (opts.length) return [...new Set(opts.map(optionText))].filter((t) => !/^(select|choose|please select|no options)/i.test(t)).slice(0, 200);
+    }
+    return [];
+  } finally {
+    closeDropdown(el);
+    await sleep(100);
+  }
+}
 
 async function fillCombobox(f: ReadField, value: string): Promise<boolean> {
   const el = f.el;
@@ -46,7 +81,7 @@ async function fillCombobox(f: ReadField, value: string): Promise<boolean> {
     await sleep(250);
     const opts = openOptions();
     if (!opts.length) continue;
-    const texts = opts.map((o) => (o.innerText || o.getAttribute('aria-label') || '').trim());
+    const texts = opts.map(optionText);
     const pick = pickOption(texts, value);
     if (!pick) return false;
     click(opts[texts.indexOf(pick)]!);
