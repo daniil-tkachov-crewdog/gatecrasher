@@ -41,8 +41,7 @@ export type ToBackground =
   | { type: 'aiAnswer'; fields: AiField[]; pageText: string }
   | { type: 'frameResult'; result: FrameResult }
   | { type: 'formDetected' }
-  | { type: 'fillTab' }
-  | { type: 'submitted'; url: string };
+  | { type: 'fillTab' };
 
 export type ToContent =
   | { type: 'fill' }

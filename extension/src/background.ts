@@ -1,8 +1,6 @@
-// Service worker: the extension's sign-in (its own Supabase session), the user's data + CV from Supabase, the admin
-// settings and AI answers from the Gatecrasher server, and the triggers (toolbar icon, shortcut, floating button).
+// Service worker: the extension's sign-in (its own Supabase session), and from the Gatecrasher server the user's data +
+// CV (each fill counts an application there), the admin settings and AI answers, and the triggers (toolbar icon, shortcut, floating button).
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
-import { resolveSection } from '@gatecrasher/scripts/settings';
-import { buildProfile } from '@gatecrasher/scripts/extension';
 import type { CvFile, ExtConfig, ExtState, FillData, ToBackground, ToContent } from './messages';
 
 interface Conn {
@@ -13,7 +11,6 @@ interface Conn {
 }
 
 const CONFIG_TTL_MS = 5 * 60_000;
-const CV_TTL_MS = 5 * 60_000;
 const MENU_DETECT = 'gc-auto-detect';
 const MENU_OPEN = 'gc-open-site';
 
@@ -83,6 +80,7 @@ async function connect(msg: Extract<ToBackground, { type: 'connect' }>, senderOr
   await local.set('conn', conn);
   configCache = null;
   cvCache = null;
+  fills.clear();
   return { ok: true };
 }
 
@@ -109,45 +107,45 @@ async function getConfig(): Promise<ExtConfig> {
   return config;
 }
 
-// ── user data + CV (Supabase, row-level security: own rows only) ─────────────────────────────────────────────────────
+// ── user data + CV (from the server, which counts the application) ─────────────────────────────────────────────────
 
-let cvCache: { at: number; path: string; file: CvFile } | null = null;
-
-async function blobToBase64(blob: Blob): Promise<string> {
-  const bytes = new Uint8Array(await blob.arrayBuffer());
-  let bin = '';
-  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-  return btoa(bin);
+interface Usage {
+  plan: 'free' | 'pro';
+  used: number;
+  limit: number | null;
 }
 
-async function fillData(): Promise<FillData> {
-  const s = await session();
-  if (!s) throw new Error('not_connected');
-  const [config, settings, cvRow] = await Promise.all([
-    getConfig(),
-    s.sb.from('user_settings').select('section, value').eq('user_id', s.userId).in('section', ['extension_answers', 'personal_info', 'cv_profile']),
-    s.sb.from('cvs').select('storage_path, title').eq('user_id', s.userId).eq('kind', 'base').order('created_at', { ascending: false }).limit(1).maybeSingle(),
-  ]);
-  if (settings.error) throw new Error(settings.error.message);
-  const saved = new Map((settings.data ?? []).map((r) => [r.section as string, r.value as unknown]));
-  const answers = resolveSection('extension_answers', saved.get('extension_answers'));
-  const personal = resolveSection('personal_info', saved.get('personal_info'));
-  const cvProfile = resolveSection('cv_profile', saved.get('cv_profile'));
+interface ServerFill {
+  profile: FillData['profile'];
+  cv: { path: string; name: string; type: string; base64?: string } | null;
+  config: ExtConfig;
+  usage: Usage;
+}
 
-  let cv: CvFile | null = null;
-  const path = cvRow.data?.storage_path as string | undefined;
-  if (path) {
-    if (cvCache && cvCache.path === path && Date.now() - cvCache.at < CV_TTL_MS) cv = cvCache.file;
-    else {
-      const { data: blob } = await s.sb.storage.from('cvs').download(path);
-      if (blob) {
-        const name = path.split('/').pop() || 'CV.pdf';
-        cv = { name, type: blob.type || (name.endsWith('.docx') ? 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' : 'application/pdf'), base64: await blobToBase64(blob) };
-        cvCache = { at: Date.now(), path, file: cv };
-      }
-    }
+/** The last CV file (the server sends it only when it changed). */
+let cvCache: { path: string; file: CvFile } | null = null;
+/** One server call per fill: every frame of the tab shares it. */
+const FILL_TTL_MS = 30_000;
+const fills = new Map<number, { at: number; data: Promise<FillData> }>();
+
+function fillData(tabId: number | undefined, url: string): Promise<FillData> {
+  const hit = tabId === undefined ? undefined : fills.get(tabId);
+  if (hit && Date.now() - hit.at < FILL_TTL_MS) return hit.data;
+  const data = api<ServerFill>('/extension/fill', { method: 'POST', body: JSON.stringify({ url, cvPath: cvCache?.path ?? null }) }).then(async (r) => {
+    let cv: CvFile | null = null;
+    if (r.cv?.base64) {
+      cv = { name: r.cv.name, type: r.cv.type, base64: r.cv.base64 };
+      cvCache = { path: r.cv.path, file: cv };
+    } else if (r.cv && cvCache?.path === r.cv.path) cv = cvCache.file;
+    if (tabId !== undefined && r.usage.limit !== null && hit === undefined)
+      await notice(tabId, `Application counted: ${r.usage.used} of ${r.usage.limit} free applications used this month.`);
+    return { profile: r.profile, cv, config: r.config };
+  });
+  if (tabId !== undefined) {
+    fills.set(tabId, { at: Date.now(), data });
+    data.catch(() => fills.delete(tabId));
   }
-  return { profile: buildProfile(answers, personal, cvProfile.cvText), cv, config };
+  return data;
 }
 
 // ── triggers ────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -169,33 +167,7 @@ async function ensureContent(tabId: number): Promise<boolean> {
   }
 }
 
-interface Usage {
-  plan: 'free' | 'pro';
-  used: number;
-  limit: number | null;
-}
-
-/**
- * Tabs whose form the extension filled: their next submit counts as one application (then disarmed). Kept in
- * chrome.storage.session, since the service worker may sleep while the user checks the form.
- */
-const armKey = (tabId: number) => `armed:${tabId}`;
-const arm = (tabId: number) => chrome.storage.session.set({ [armKey(tabId)]: true });
-const disarm = (tabId: number) => chrome.storage.session.remove(armKey(tabId));
-
-async function submitted(tabId: number, url: string) {
-  const key = armKey(tabId);
-  if (!(await chrome.storage.session.get(key))[key]) return;
-  await disarm(tabId);
-  try {
-    const u = await api<Usage>('/extension/submit', { method: 'POST', body: JSON.stringify({ url }) });
-    if (u.limit !== null) await notice(tabId, `Application counted: ${u.used} of ${u.limit} free applications used this month.`);
-  } catch (e) {
-    await notice(tabId, e instanceof Error ? e.message : 'Could not count this application');
-  }
-}
-
-chrome.tabs.onRemoved.addListener((tabId) => void disarm(tabId));
+chrome.tabs.onRemoved.addListener((tabId) => void fills.delete(tabId));
 
 async function fillTab(tabId: number) {
   if (!(await ensureContent(tabId))) return;
@@ -215,6 +187,7 @@ async function fillTab(tabId: number) {
   } catch (e) {
     return void (await notice(tabId, e instanceof Error ? e.message : 'Could not reach Gatecrasher'));
   }
+  fills.delete(tabId); // a new fill asks the server again
   await send(tabId, { type: 'fill' });
 }
 
@@ -267,11 +240,10 @@ async function handle(msg: ToBackground, sender: chrome.runtime.MessageSender): 
     case 'connect':
       return connect(msg, origin);
     case 'fillData':
-      return fillData();
+      return fillData(tabId, sender.tab?.url ?? sender.url ?? '');
     case 'aiAnswer':
       return api('/extension/answer', { method: 'POST', body: JSON.stringify({ fields: msg.fields, pageText: msg.pageText }) });
     case 'frameResult':
-      if (tabId !== undefined && msg.result.script + msg.result.ai + msg.result.cv > 0) await arm(tabId);
       if (tabId !== undefined) await send(tabId, { type: 'showResult', result: msg.result }, 0);
       return { ok: true };
     case 'formDetected':
@@ -279,9 +251,6 @@ async function handle(msg: ToBackground, sender: chrome.runtime.MessageSender): 
       return { ok: true };
     case 'fillTab':
       if (tabId !== undefined) await fillTab(tabId);
-      return { ok: true };
-    case 'submitted':
-      if (tabId !== undefined) await submitted(tabId, msg.url);
       return { ok: true };
   }
 }

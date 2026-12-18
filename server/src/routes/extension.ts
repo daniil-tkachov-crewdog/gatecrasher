@@ -5,7 +5,7 @@ import { join, relative } from 'node:path';
 import type { FastifyPluginAsync } from 'fastify';
 import { askAi } from '@gatecrasher/scripts/shared';
 import { extractJson } from '@gatecrasher/scripts/shared';
-import { AI_ANSWER_FORMAT, MAX_AI_FIELDS, buildAnswerPrompt, cleanAiAnswers, type AiField } from '@gatecrasher/scripts/extension';
+import { AI_ANSWER_FORMAT, MAX_AI_FIELDS, buildAnswerPrompt, buildProfile, cleanAiAnswers, type AiField } from '@gatecrasher/scripts/extension';
 import { config } from '../config.js';
 import { HttpError, userStore } from '../lib/store.js';
 import { aiRateLimit, useAiQuota } from '../lib/ai-quota.js';
@@ -40,6 +40,42 @@ export async function extensionUsage(db: SupabaseClient, userId: string): Promis
 }
 
 const overLimit = (u: ExtensionUsage) => u.limit !== null && u.used >= u.limit;
+
+/** Fills of the same application (same site + first path part, e.g. a company's job board) within this window count once. */
+const SAME_APPLICATION_MS = 2 * 60 * 60_000;
+
+/** Which application a page belongs to: host + first path segment (multi-page forms keep it; query / hash ignored). */
+function applicationKey(url: string): string {
+  try {
+    const u = new URL(url);
+    return `${u.host.toLowerCase()}/${u.pathname.split('/').filter(Boolean)[0]?.toLowerCase() ?? ''}`;
+  } catch {
+    return url.slice(0, 200);
+  }
+}
+
+/** Counts one application for this fill, on the server: repeat fills of the same application don't count again. */
+async function countApplication(db: SupabaseClient, userId: string, url: string): Promise<ExtensionUsage> {
+  const usage = await extensionUsage(db, userId);
+  const since = new Date(Date.now() - SAME_APPLICATION_MS).toISOString();
+  const { data, error } = await db.from('extension_submissions').select('url').eq('user_id', userId).gte('created_at', since);
+  if (error) throw error;
+  const key = applicationKey(url);
+  if ((data ?? []).some((r) => applicationKey(r.url as string) === key)) return usage;
+  if (overLimit(usage)) throw new HttpError(402, limitMessage(usage));
+  const ins = await db.from('extension_submissions').insert({ user_id: userId, url });
+  if (ins.error) throw ins.error;
+  await userStore(db, userId).log('Extension: application filled', url);
+  return { ...usage, used: usage.used + 1 };
+}
+
+/** Free plan: AI answers only for an application counted in the last 2 hours (Pro: always). */
+async function hasRecentApplication(db: SupabaseClient, userId: string): Promise<boolean> {
+  const since = new Date(Date.now() - SAME_APPLICATION_MS).toISOString();
+  const { count, error } = await db.from('extension_submissions').select('id', { count: 'exact', head: true }).eq('user_id', userId).gte('created_at', since);
+  if (error) throw error;
+  return (count ?? 0) > 0;
+}
 const limitMessage = (u: ExtensionUsage) => `You have used all ${u.limit} free applications this month. Upgrade to Pro for unlimited applications.`;
 
 const KINDS = new Set(['text', 'email', 'tel', 'url', 'number', 'date', 'textarea', 'select', 'radio', 'checkbox', 'file', 'combobox']);
@@ -113,17 +149,44 @@ export const extensionRoutes: FastifyPluginAsync = async (app) => {
   /** This month's submitted applications and the plan's limit (the extension checks it before filling). */
   app.get('/usage', { preHandler: app.requireAuth }, async (req) => extensionUsage(db(), req.user!.id));
 
-  /** The user submitted a form the extension filled: counts one application towards the monthly limit. */
-  app.post('/submit', { preHandler: app.requireAuth }, async (req) => {
+  /**
+   * Everything the extension's script needs to fill a form (profile, CV, settings). Counts the application here, on the
+   * server, so the monthly Free limit holds whatever the extension does.
+   */
+  app.post('/fill', { preHandler: app.requireAuth, config: aiRateLimit(60) }, async (req) => {
+    const body = (req.body ?? {}) as { url?: unknown; cvPath?: unknown };
+    const settings = await getStepSettings(db(), 'extension');
+    if (!settings.enabled) throw new HttpError(403, 'The extension is switched off');
     const userId = req.user!.id;
-    const usage = await extensionUsage(db(), userId);
-    if (overLimit(usage)) throw new HttpError(402, limitMessage(usage));
-    const url = String((req.body as { url?: unknown } | null)?.url ?? '').slice(0, 2000);
-    const { error } = await db().from('extension_submissions').insert({ user_id: userId, url });
-    if (error) throw error;
-    await userStore(db(), userId).log('Extension: application submitted', url);
-    return { ...usage, used: usage.used + 1 };
+    const usage = await countApplication(db(), userId, String(body.url ?? '').slice(0, 2000));
+
+    const s = userStore(db(), userId);
+    const [answers, personal, cvProfile, cvRow] = await Promise.all([
+      s.get('extension_answers'),
+      s.get('personal_info'),
+      s.get('cv_profile'),
+      db().from('cvs').select('storage_path').eq('user_id', userId).eq('kind', 'base').order('created_at', { ascending: false }).limit(1).maybeSingle(),
+    ]);
+    if (cvRow.error) throw cvRow.error;
+    const path = (cvRow.data?.storage_path as string | undefined) ?? null;
+    let cv: { path: string; name: string; type: string; base64?: string } | null = null;
+    if (path) {
+      const name = path.split('/').pop() || 'CV.pdf';
+      const type = name.toLowerCase().endsWith('.docx') ? 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' : 'application/pdf';
+      cv = { path, name, type };
+      // The extension keeps the last CV: send the file only when it has a different one.
+      if (body.cvPath !== path) {
+        const { data: blob } = await db().storage.from('cvs').download(path);
+        if (blob) cv.base64 = Buffer.from(await blob.arrayBuffer()).toString('base64');
+        else cv = null;
+      }
+    }
+    const { answer: _answer, ...config } = settings;
+    return { profile: buildProfile(answers, personal, cvProfile.cvText), cv, config, usage };
   });
+
+  /** Old extension builds report submits here; applications are now counted by /fill. */
+  app.post('/submit', { preHandler: app.requireAuth }, async (req) => extensionUsage(db(), req.user!.id));
 
   app.get('/answers', { preHandler: app.requireAuth }, async (req) => userStore(db(), req.user!.id).get('extension_answers'));
 
@@ -144,7 +207,7 @@ export const extensionRoutes: FastifyPluginAsync = async (app) => {
     if (!settings.enabled) throw new HttpError(403, 'The extension is switched off');
     const userId = req.user!.id;
     const usage = await extensionUsage(db(), userId);
-    if (overLimit(usage)) throw new HttpError(402, limitMessage(usage));
+    if (usage.plan === 'free' && !(await hasRecentApplication(db(), userId))) throw new HttpError(402, 'Fill the form with the extension first');
     const cost = settings.tokensPerAiFill;
     if (cost > 0) {
       const { data, error } = await db().from('users').select('tokens').eq('id', userId).single();
