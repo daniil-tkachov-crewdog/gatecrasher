@@ -41,10 +41,10 @@ export function ResetPasswordPage() {
           <p className="a-sub">{L.sub}</p>
           <form className="s-form" onSubmit={submit}>
             <label className="s-field">{L.newPassword}
-              <input className="s-input" type="password" required minLength={6} value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="new-password" />
+              <input className="s-input" type="password" required minLength={8} value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="new-password" />
             </label>
             <label className="s-field">{L.confirmPassword}
-              <input className="s-input" type="password" required minLength={6} value={confirm} onChange={(e) => setConfirm(e.target.value)} autoComplete="new-password" />
+              <input className="s-input" type="password" required minLength={8} value={confirm} onChange={(e) => setConfirm(e.target.value)} autoComplete="new-password" />
             </label>
             {error && <p className="s-alert s-alert--danger">{error}</p>}
             <button type="submit" className="s-btn s-btn--dark s-btn--tall" disabled={busy} style={{ marginTop: 4 }}>{busy ? L.wait : L.submit}</button>

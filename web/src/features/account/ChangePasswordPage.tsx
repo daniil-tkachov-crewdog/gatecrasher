@@ -45,8 +45,8 @@ export function ChangePasswordPage() {
       <Card>
         <form className="gc-stack" onSubmit={submit} style={{ maxWidth: 420 }}>
           <TextField label={L.current} type="password" required value={current} onChange={(e) => setCurrent(e.target.value)} autoComplete="current-password" />
-          <TextField label={L.newPassword} type="password" required minLength={6} value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="new-password" />
-          <TextField label={L.confirm} type="password" required minLength={6} value={confirm} onChange={(e) => setConfirm(e.target.value)} autoComplete="new-password" />
+          <TextField label={L.newPassword} type="password" required minLength={8} value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="new-password" />
+          <TextField label={L.confirm} type="password" required minLength={8} value={confirm} onChange={(e) => setConfirm(e.target.value)} autoComplete="new-password" />
           {error && <p className="gc-alert gc-alert--danger">{error}</p>}
           {done && <p className="gc-text--success">{L.updated}</p>}
           <div><Button type="submit" variant="primary" disabled={busy}>{busy ? L.wait : L.submit}</Button></div>

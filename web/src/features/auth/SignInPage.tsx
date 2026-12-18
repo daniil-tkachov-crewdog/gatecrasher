@@ -65,7 +65,7 @@ export function SignInPage() {
             <span className="s-field__row">{L.password}
               {signIn && canReset && <button type="button" className="s-textbtn" onClick={() => switchTo('reset')}>{L.forgot}</button>}
             </span>
-            <input className="s-input" type="password" required minLength={6} value={password} onChange={(e) => setPassword(e.target.value)} autoComplete={signIn ? 'current-password' : 'new-password'} />
+            <input className="s-input" type="password" required minLength={signIn ? undefined : 8} value={password} onChange={(e) => setPassword(e.target.value)} autoComplete={signIn ? 'current-password' : 'new-password'} />
           </label>
         )}
         {error && <p className="s-alert s-alert--danger">{error}</p>}
