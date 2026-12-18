@@ -33,8 +33,12 @@ export const apiRoutes: FastifyPluginAsync = async (app) => {
   });
 
   // A page hidden in Admin → UI is unreachable: its API routes answer 404 whoever calls them.
+  // Checked against the route the router matched (not the raw URL), so encoded or odd spellings
+  // of a path (/api/%77orkflow, //workflow, /workflow/) can't slip past it.
   app.addHook('onRequest', async (req, reply) => {
-    const path = (req.url.split('?')[0] ?? '').replace(/^\/api/, '');
+    const route = req.routeOptions.url;
+    if (!route) return; // no route matched → Fastify answers 404 anyway
+    const path = route.replace(/^\/api/, '');
     if (path === '/ui' || path.startsWith('/admin')) return;
     const { hidden } = await uiConfig(app.supabase ?? undefined);
     if (hidden.length && uiBlockedBy(hidden, req.method, path)) return void reply.code(404).send({ error: 'This page is not available' });
