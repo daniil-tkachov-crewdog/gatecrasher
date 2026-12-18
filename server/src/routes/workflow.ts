@@ -6,6 +6,7 @@ import { resolveSection } from '@gatecrasher/scripts/settings';
 import { suggestJobTitles } from '@gatecrasher/scripts/job-search';
 import type { SearchCriteria } from '@gatecrasher/scripts/contracts';
 import { HttpError, userStore } from '../lib/store.js';
+import { aiRateLimit, useAiQuota } from '../lib/ai-quota.js';
 import { logger } from '../lib/logger.js';
 import { aiCredentials, workflow } from '../lib/workflow.js';
 import { toReport, type ReportRow } from '../lib/rows.js';
@@ -69,8 +70,9 @@ export const workflowRoutes: FastifyPluginAsync = async (app) => {
   });
 
   /** "Suggest job titles": 3–5 other names of the same job. */
-  app.post('/suggest-titles', async (req) => {
+  app.post('/suggest-titles', { config: aiRateLimit(10) }, async (req) => {
     const userId = uid(req);
+    useAiQuota(userId, 'suggestTitles');
     const raw = (req.body as { titles?: unknown } | null)?.titles;
     const titles = Array.isArray(raw) ? raw.filter((t): t is string => typeof t === 'string').slice(0, 20) : [];
     const log = logger(db(), userId);

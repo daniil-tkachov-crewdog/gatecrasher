@@ -8,6 +8,7 @@ import { extractJson } from '@gatecrasher/scripts/shared';
 import { AI_ANSWER_FORMAT, MAX_AI_FIELDS, buildAnswerPrompt, cleanAiAnswers, type AiField } from '@gatecrasher/scripts/extension';
 import { config } from '../config.js';
 import { HttpError, userStore } from '../lib/store.js';
+import { aiRateLimit, useAiQuota } from '../lib/ai-quota.js';
 import { getStepSettings } from '../lib/admin-store.js';
 import { aiCredentials } from '../lib/workflow.js';
 import { zip } from '../lib/zip.js';
@@ -133,7 +134,7 @@ export const extensionRoutes: FastifyPluginAsync = async (app) => {
   });
 
   /** AI answers for the fields the script could not fill. Charges the admin's tokens per AI fill. */
-  app.post('/answer', { preHandler: app.requireAuth }, async (req) => {
+  app.post('/answer', { preHandler: app.requireAuth, config: aiRateLimit(30) }, async (req) => {
     const body = (req.body ?? {}) as { fields?: unknown; pageText?: unknown };
     const fields = cleanFields(body.fields);
     if (!fields.length) return { answers: [], tokens: null };
@@ -153,6 +154,7 @@ export const extensionRoutes: FastifyPluginAsync = async (app) => {
     const s = userStore(db(), userId);
     const [answers, personal, cv] = await Promise.all([s.get('extension_answers'), s.get('personal_info'), s.get('cv_profile')]);
     const prompt = buildAnswerPrompt(settings.answer.prompt, { answers, personal, cvText: cv.cvText, pageText: String(body.pageText ?? ''), fields });
+    useAiQuota(userId, 'extensionAnswer');
     const creds = await aiCredentials(db());
     let raw: unknown;
     try {

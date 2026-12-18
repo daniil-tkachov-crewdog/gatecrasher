@@ -1,5 +1,6 @@
 import Fastify from 'fastify';
 import fastifyStatic from '@fastify/static';
+import rateLimit from '@fastify/rate-limit';
 import { config } from './config.js';
 import { apiRoutes } from './routes/api.js';
 import { authPlugin } from './plugins/auth.js';
@@ -10,6 +11,8 @@ export async function buildApp() {
   const app = Fastify({ logger: { level: config.logLevel }, trustProxy: true });
 
   await app.register(authPlugin);
+  // Only routes with config.rateLimit are limited (the AI endpoints).
+  await app.register(rateLimit, { global: false });
 
   // Runs cut off by the last restart are marked failed (their state lived in the old process's memory).
   app.addHook('onReady', async () => {
