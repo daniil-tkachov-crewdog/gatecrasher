@@ -1,6 +1,8 @@
 import Fastify from 'fastify';
 import fastifyStatic from '@fastify/static';
 import rateLimit from '@fastify/rate-limit';
+import helmet from '@fastify/helmet';
+import { helmetOptions } from './lib/security-headers.js';
 import { config } from './config.js';
 import { apiRoutes } from './routes/api.js';
 import { authPlugin } from './plugins/auth.js';
@@ -10,6 +12,8 @@ import { startMemoryGuard } from './lib/memory-guard.js';
 export async function buildApp() {
   const app = Fastify({ logger: { level: config.logLevel }, trustProxy: true });
 
+  // Security headers on every response (CSP, no framing, HSTS, nosniff).
+  await app.register(helmet, helmetOptions());
   await app.register(authPlugin);
   // Only routes with config.rateLimit are limited (the AI endpoints).
   await app.register(rateLimit, { global: false });

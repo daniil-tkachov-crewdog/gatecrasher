@@ -9,6 +9,7 @@
     "start": "node --max-old-space-size=1024 --import tsx src/index.ts"
   },
   "dependencies": {
+    "@fastify/helmet": "^13.2.1",
     "@fastify/rate-limit": "^10.3.0",
     "@fastify/static": "^11.0.0",
     "@gatecrasher/scripts": "*",
