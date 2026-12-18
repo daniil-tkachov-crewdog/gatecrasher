@@ -12,6 +12,7 @@ import { aiRateLimit, useAiQuota } from '../lib/ai-quota.js';
 import { getStepSettings } from '../lib/admin-store.js';
 import { aiCredentials } from '../lib/workflow.js';
 import { zip } from '../lib/zip.js';
+import { siteOrigin } from '../lib/billing.js';
 import type { SupabaseClient } from '@supabase/supabase-js';
 
 /** The extension's monthly usage: Free = `limit` submitted applications per calendar month (UTC), Pro = unlimited (null).
@@ -74,7 +75,7 @@ export const extensionRoutes: FastifyPluginAsync = async (app) => {
 
   /** The extension as a zip ("Load unpacked"); site.json tells it which site may hand it a sign-in. */
   app.get('/download', async (req, reply) => {
-    const origin = `${req.protocol}://${req.host}`;
+    const origin = siteOrigin(req);
     let files: string[];
     try {
       files = await listFiles(config.extensionDist);

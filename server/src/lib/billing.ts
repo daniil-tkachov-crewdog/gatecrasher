@@ -81,4 +81,10 @@ export async function syncSubscription(db: SupabaseClient, sub: Stripe.Subscript
 }
 
 /** The URL the site is served at, for Stripe's return links. */
-export const siteOrigin = (req: { protocol: string; host: string }) => `${req.protocol}://${req.host}`;
+/** The site's address for links we hand out: PUBLIC_URL, never the request's Host header (which a caller controls).
+ *  Only local development, with PUBLIC_URL empty, falls back to the request. */
+export function siteOrigin(req: { protocol: string; host: string }): string {
+  if (config.publicUrl) return config.publicUrl;
+  if (process.env.NODE_ENV === 'production' || process.env.RENDER) throw new HttpError(503, 'PUBLIC_URL is not set on the server');
+  return `${req.protocol}://${req.host}`;
+}
