@@ -1,7 +1,7 @@
 // Account tab: name + email, change password, workflow statistics, plan, pause subscription, delete account.
-// Plan and tokens are placeholders until the payment provider is wired up.
+// Plan comes from Stripe (set by the server's webhook); "Manage subscription" opens Stripe's customer portal.
 import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { Button, Card, EmptyState, Modal, PageHeader, Stat, TextField } from '@gatecrasher/design';
 import { api, type AccountOverview } from '../../lib/api';
 import { supabase } from '../../lib/supabase';
@@ -86,18 +86,59 @@ function PlanCard({ account }: { account: AccountOverview }) {
     pro: { name: L.planProName, price: L.planProPrice, features: L.planProFeatures },
     custom: { name: L.planCustomName, price: L.planCustomPrice, features: L.planCustomFeatures },
   }[account.plan];
+  const [params, setParams] = useSearchParams();
+  const justPaid = params.get('checkout') === 'success';
+  const [opening, setOpening] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  // Back from Stripe Checkout: the webhook may land a moment later, so refresh a few times.
+  useEffect(() => {
+    if (!justPaid || account.plan === 'pro') return;
+    let n = 0;
+    const t = setInterval(() => {
+      n += 1;
+      void refreshAccount();
+      if (n >= 10) clearInterval(t);
+    }, 2000);
+    return () => clearInterval(t);
+  }, [justPaid, account.plan]);
+
+  const manage = async () => {
+    setOpening(true);
+    setError(null);
+    try {
+      window.location.href = (await api.billing.portal()).url;
+    } catch (e) {
+      setError(errText(e));
+      setOpening(false);
+    }
+  };
+
+  const { periodEnd, cancelAtPeriodEnd, hasCustomer } = account.billing;
+  const actions =
+    account.plan === 'free' && !pricingHidden ? (
+      <Link to="/pricing" className="gc-btn gc-btn--primary">{L.upgrade}</Link>
+    ) : hasCustomer ? (
+      <Button onClick={() => void manage()} disabled={opening}>{opening ? L.opening : L.manage}</Button>
+    ) : undefined;
   return (
-    <Card
-      title={L.planTitle}
-      actions={account.plan === 'free' && !pricingHidden ? <Link to="/pricing" className="gc-btn gc-btn--primary">{L.upgrade}</Link> : undefined}
-    >
+    <Card title={L.planTitle} actions={actions}>
       <div className="gc-stack" style={{ gap: 4 }}>
+        {justPaid && (
+          <div className="gc-alert" role="status" onClick={() => setParams({}, { replace: true })}>{L.checkoutSuccess}</div>
+        )}
         <div className="account-plan__name">{fill(L.planName, { name: info.name })}</div>
         <div className="gc-muted">{info.price}</div>
         <div className="gc-muted">{info.features}</div>
+        {account.plan === 'pro' && periodEnd && !account.pausedUntil && (
+          <div className={cancelAtPeriodEnd ? 'gc-text--warning' : 'gc-muted'}>
+            {fill(cancelAtPeriodEnd ? L.endsOn : L.renews, { date: formatDate(periodEnd) })}
+          </div>
+        )}
         {account.plan === 'pro' && account.pausedUntil && (
           <div className="gc-text--warning">{fill(L.pausedUntil, { date: formatDate(account.pausedUntil) })}</div>
         )}
+        {error && <p className="gc-error-text">{error}</p>}
       </div>
     </Card>
   );

@@ -1,14 +1,32 @@
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { fill, usePricing } from '../../../lib/ui';
+import { api } from '../../../lib/api';
+import { useAuth } from '../../auth/AuthProvider';
 
 // Plans and the custom-token card come from Admin → UI → Pricing. The Free plan's button opens the Extension tab;
-// the others are not wired to a payment provider yet.
+// Pro opens Stripe Checkout (sign-in first); custom tokens are not wired to payments yet.
 export function PricingPlans({ headingLevel = 'h2' }: { headingLevel?: 'h2' | 'h3' }) {
   const p = usePricing();
   const min = p.minTokens;
   const [tokens, setTokens] = useState(Math.max(100, min));
   const [picked, setPicked] = useState<string | null>(null);
+  const [paying, setPaying] = useState(false);
+  const [payError, setPayError] = useState<string | null>(null);
+  const { session } = useAuth();
+  const navigate = useNavigate();
+
+  const choosePro = async () => {
+    if (!session) return navigate('/sign-in', { state: { from: '/pricing' } });
+    setPaying(true);
+    setPayError(null);
+    try {
+      window.location.href = (await api.billing.checkout()).url;
+    } catch (e) {
+      setPayError(e instanceof Error ? e.message : String(e));
+      setPaying(false);
+    }
+  };
   const valid = Number.isInteger(tokens) && tokens >= min;
   const base = Number.isInteger(tokens) ? tokens : min;
   const money = (n: number) => `${p.currency}${n.toFixed(2)}`;
@@ -31,6 +49,10 @@ export function PricingPlans({ headingLevel = 'h2' }: { headingLevel?: 'h2' | 'h
             <p className="p-plan__note">{plan.note}</p>
             {plan.cta && plan.id === 'free' ? (
               <Link to="/app/extension" className="s-btn s-btn--block">{plan.cta}</Link>
+            ) : plan.cta && plan.id === 'pro' ? (
+              <button type="button" className={`s-btn s-btn--block ${plan.featured ? 's-btn--acc' : ''}`} disabled={paying} onClick={() => void choosePro()}>
+                {paying ? '…' : plan.cta}
+              </button>
             ) : plan.cta && (
               <button type="button" className={`s-btn s-btn--block ${plan.featured ? 's-btn--acc' : ''}`} onClick={() => setPicked(plan.name)}>
                 {plan.cta}
@@ -84,6 +106,12 @@ export function PricingPlans({ headingLevel = 'h2' }: { headingLevel?: 'h2' | 'h
         )}
       </div>
 
+      {payError && (
+        <div className="p-note" role="alert">
+          <span className="l-dot" />
+          <span>{payError}</span>
+        </div>
+      )}
       {picked && p.notice && (
         <div className="p-note" role="status">
           <span className="l-dot" />

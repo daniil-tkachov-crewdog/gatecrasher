@@ -20,4 +20,10 @@ export const config = {
   aiApiKey: process.env.AI_API_KEY ?? '',
   /** Google Gemini key for AI calls set to a Gemini model. Server-only. */
   geminiApiKey: process.env.GEMINI_API_KEY ?? '',
+  /** Stripe secret key (sk_test_… / sk_live_…). Payments are off while empty. Server-only. */
+  stripeSecretKey: process.env.STRIPE_SECRET_KEY ?? '',
+  /** Signing secret of the Stripe webhook endpoint (whsec_…). Server-only. */
+  stripeWebhookSecret: process.env.STRIPE_WEBHOOK_SECRET ?? '',
+  /** Lookup key of the Pro monthly price in Stripe. */
+  stripeProLookupKey: process.env.STRIPE_PRO_LOOKUP_KEY ?? 'pro_monthly',
 };

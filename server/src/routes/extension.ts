@@ -13,7 +13,8 @@ import { aiCredentials } from '../lib/workflow.js';
 import { zip } from '../lib/zip.js';
 import type { SupabaseClient } from '@supabase/supabase-js';
 
-/** The extension's monthly usage: Free = `limit` submitted applications per calendar month (UTC), Pro = unlimited (null). */
+/** The extension's monthly usage: Free = `limit` submitted applications per calendar month (UTC), Pro = unlimited (null).
+ *  A paused Pro subscription counts as Free until it resumes. */
 export interface ExtensionUsage {
   plan: 'free' | 'pro';
   used: number;
@@ -24,13 +25,15 @@ export async function extensionUsage(db: SupabaseClient, userId: string): Promis
   const now = new Date();
   const monthStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1)).toISOString();
   const [user, count, settings] = await Promise.all([
-    db.from('users').select('plan').eq('id', userId).single(),
+    db.from('users').select('plan, subscription_paused_until').eq('id', userId).single(),
     db.from('extension_submissions').select('id', { count: 'exact', head: true }).eq('user_id', userId).gte('created_at', monthStart),
     getStepSettings(db, 'extension'),
   ]);
   if (user.error) throw user.error;
   if (count.error) throw count.error;
-  const plan = user.data.plan === 'pro' ? 'pro' : 'free';
+  const pausedUntil = user.data.subscription_paused_until as string | null;
+  const paused = Boolean(pausedUntil && new Date(pausedUntil).getTime() > Date.now());
+  const plan = user.data.plan === 'pro' && !paused ? 'pro' : 'free';
   return { plan, used: count.count ?? 0, limit: plan === 'pro' ? null : settings.freeMonthlySubmits };
 }
 

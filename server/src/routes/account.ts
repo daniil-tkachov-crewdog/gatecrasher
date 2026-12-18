@@ -7,6 +7,7 @@ import { decryptSecret } from '@gatecrasher/scripts/shared';
 import { config } from '../config.js';
 import { workflow } from '../lib/workflow.js';
 import { browserTab } from '../lib/browser-tab.js';
+import { stripe, syncSubscription } from '../lib/billing.js';
 import { toCvFile, toReport, toSiteAccount, type AccountRow, type CvRow, type ReportRow } from '../lib/rows.js';
 
 /** Signed file links stay valid this long. */
@@ -21,7 +22,7 @@ export const accountRoutes: FastifyPluginAsync = async (app) => {
   app.get('/overview', async (req) => {
     const id = uid(req);
     const [{ data: user, error }, { data: runs, error: runsError }] = await Promise.all([
-      db().from('users').select('full_name, email, plan, tokens, subscription_paused_until').eq('id', id).single(),
+      db().from('users').select('full_name, email, plan, tokens, subscription_paused_until, stripe_customer_id, subscription_current_period_end, subscription_cancel_at_period_end').eq('id', id).single(),
       db().from('workflow_runs').select('status, applications_submitted, applications_unsuccessful').eq('user_id', id),
     ]);
     if (error) throw error;
@@ -34,6 +35,11 @@ export const accountRoutes: FastifyPluginAsync = async (app) => {
       plan: user.plan as 'free' | 'pro' | 'custom',
       tokens: user.tokens as number,
       pausedUntil: pausedUntil && new Date(pausedUntil).getTime() > Date.now() ? pausedUntil : null,
+      billing: {
+        hasCustomer: Boolean(user.stripe_customer_id),
+        periodEnd: (user.subscription_current_period_end as string | null) ?? null,
+        cancelAtPeriodEnd: Boolean(user.subscription_cancel_at_period_end),
+      },
       stats: {
         workflows: rows.length,
         submitted: rows.reduce((n, r) => n + r.applications_submitted, 0),
@@ -51,15 +57,22 @@ export const accountRoutes: FastifyPluginAsync = async (app) => {
     return { name };
   });
 
-  /** Pauses the Pro subscription for exactly one month (placeholder until billing is wired up). */
+  /** Pauses the Pro subscription for exactly one month: Stripe skips the next payment, Pro is off until it resumes. */
   app.post('/subscription/pause', async (req) => {
-    const { data, error } = await db().from('users').select('plan, subscription_paused_until').eq('id', uid(req)).single();
+    const { data, error } = await db().from('users').select('plan, subscription_paused_until, stripe_subscription_id').eq('id', uid(req)).single();
     if (error) throw error;
     if (data.plan !== 'pro') throw new HttpError(400, 'Only a Pro subscription can be paused');
     const current = data.subscription_paused_until as string | null;
     if (current && new Date(current).getTime() > Date.now()) throw new HttpError(400, 'Your subscription is already paused');
     const until = new Date();
     until.setMonth(until.getMonth() + 1);
+    if (data.stripe_subscription_id) {
+      const sub = await stripe().subscriptions.update(data.stripe_subscription_id as string, {
+        pause_collection: { behavior: 'void', resumes_at: Math.floor(until.getTime() / 1000) },
+      });
+      await syncSubscription(db(), sub);
+      return { pausedUntil: until.toISOString() };
+    }
     const { error: upError } = await db().from('users').update({ subscription_paused_until: until.toISOString() }).eq('id', uid(req));
     if (upError) throw upError;
     return { pausedUntil: until.toISOString() };
@@ -68,6 +81,13 @@ export const accountRoutes: FastifyPluginAsync = async (app) => {
   /** Deletes the account: stops the workflow, removes the user's files, then the auth user (all rows cascade). */
   app.delete('/', async (req) => {
     const id = uid(req);
+    // A Pro subscription is cancelled first, so a deleted account is never charged again.
+    const { data: billing } = await db().from('users').select('stripe_subscription_id').eq('id', id).single();
+    if (billing?.stripe_subscription_id) {
+      await stripe().subscriptions.cancel(billing.stripe_subscription_id as string).catch((err: { code?: string }) => {
+        if (err.code !== 'resource_missing') throw err;
+      });
+    }
     await workflow.stop(db(), id).catch(() => undefined);
     browserTab.release(id);
     // Every file under the user's folder, sub-folders included (folders are listed with id null).

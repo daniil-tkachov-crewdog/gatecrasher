@@ -48,11 +48,13 @@ const put = <T>(path: string, body: unknown) => apiFetch<T>(path, { method: 'PUT
 export interface AccountOverview {
   name: string;
   email: string;
-  /** Placeholder until billing is wired up. */
+  /** Set by the server from Stripe ('pro' while the subscription is active). */
   plan: 'free' | 'pro' | 'custom';
   tokens: number;
   /** ISO time the 1-month pause ends, or null when not paused. */
   pausedUntil: string | null;
+  /** Stripe subscription state (hasCustomer: the user has paid before, so the billing portal can open). */
+  billing: { hasCustomer: boolean; periodEnd: string | null; cancelAtPeriodEnd: boolean };
   stats: { workflows: number; submitted: number; unsuccessful: number; errors: number };
 }
 
@@ -80,6 +82,12 @@ export const api = {
     saveEmail: (input: EmailConnectorInput) => put<EmailConnectorInfo>('/settings/email', input),
     syncEmail: () => post<EmailConnectorInfo>('/settings/email/sync'),
     disconnectEmail: () => del<EmailConnectorInfo>('/settings/email'),
+  },
+  billing: {
+    /** Stripe Checkout for Pro: go to the returned URL. */
+    checkout: () => post<{ url: string }>('/billing/checkout'),
+    /** Stripe's customer portal (cancel, change card, invoices). */
+    portal: () => post<{ url: string }>('/billing/portal'),
   },
   account: {
     overview: () => get<AccountOverview>('/account/overview'),
