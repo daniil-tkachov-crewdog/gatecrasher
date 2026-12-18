@@ -1,10 +1,12 @@
 import { ImapFlow } from 'imapflow';
+import { assertPublicHost } from '../../shared/net-guard';
 import type { MailboxCredentials } from '../types';
 
 const TIMEOUT_MS = 20_000;
 
 /** Connected IMAP client; socket errors after logout are swallowed so they cannot crash the server. */
 export async function openImap(c: MailboxCredentials): Promise<ImapFlow> {
+  await assertPublicHost(c.host); // SSRF: no private / internal mail servers
   const client = new ImapFlow({
     host: c.host,
     port: c.port,

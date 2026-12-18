@@ -1,6 +1,7 @@
 // A real desktop Chrome identity for the headless browser, so websites treat it like a person's browser instead of
 // blocking a bot: Windows Chrome user agent and client hints (no "HeadlessChrome"), UK language and time zone, and the
 // in-page signs of automation hidden (navigator.webdriver, empty plugins, missing window.chrome, software WebGL).
+import { guardContext } from './net-guard';
 import type { Browser, BrowserContext, BrowserContextOptions } from 'playwright-core';
 
 export const LOCALE = 'en-GB';
@@ -102,5 +103,6 @@ export async function applyChromeIdentity(context: BrowserContext, browser: Brow
 export async function newChromeContext(browser: Browser, extra: BrowserContextOptions = {}): Promise<BrowserContext> {
   const context = await browser.newContext({ ...chromeContextOptions(browser), ...extra });
   await applyChromeIdentity(context, browser);
+  await guardContext(context); // SSRF: no private / internal addresses
   return context;
 }

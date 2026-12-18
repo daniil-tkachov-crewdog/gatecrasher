@@ -1,5 +1,6 @@
 // Helpers shared by the job search steps: plain GET, HTML → text / title / links / JobPosting data, title matching,
 // a small worker pool and JSON extraction from AI answers. Ported from Job Spammer steps/scriptedFilter.ts + jobSources.ts.
+import { safeFetch } from '../../shared/net-guard';
 export const USER_AGENT = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36';
 
 export const JOB_URL_RE = /(job|career|vacanc|position|opening|role|recruit|hiring|opportunit)/i;
@@ -43,9 +44,8 @@ export async function readCapped(res: Response, max = MAX_PAGE_BYTES): Promise<s
 /** GET with a time limit (body capped at MAX_PAGE_BYTES); throws on HTTP errors. */
 /** Downloads a page (redirects followed). `url` is the final address after redirects. */
 export async function getPage(url: string, signal: AbortSignal, timeoutMs: number): Promise<{ html: string; type: string; url: string }> {
-  const res = await fetch(url, {
+  const res = await safeFetch(url, {
     headers: { 'User-Agent': USER_AGENT, Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8' },
-    redirect: 'follow',
     signal: AbortSignal.any([signal, AbortSignal.timeout(timeoutMs)]),
   });
   if (!res.ok) {

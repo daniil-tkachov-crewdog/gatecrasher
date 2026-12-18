@@ -7,7 +7,7 @@
 // - Cookies / logins are kept between runs; the page closes after IDLE_MS with no viewer and no run (its cookies are
 //   kept in memory and restored on reopen; a server restart clears them).
 import type { BrowserContext, CDPSession, Page } from 'playwright-core';
-import { closeBrowser, getBrowser, newChromeContext } from '@gatecrasher/scripts/shared';
+import { assertPublicUrl, closeBrowser, getBrowser, newChromeContext } from '@gatecrasher/scripts/shared';
 
 export const HOME_URL = 'https://www.google.com';
 export const VIEWPORT = { width: 1280, height: 900 } as const;
@@ -221,6 +221,7 @@ export const browserTab = {
 
   async navigate(userId: string, url: string): Promise<void> {
     if (!/^https?:\/\//i.test(url)) throw new Error('Only http(s) addresses can be opened');
+    await assertPublicUrl(url);
     const p = await page(userId);
     void p.goto(url).catch(() => undefined);
   },

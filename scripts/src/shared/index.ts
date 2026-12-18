@@ -6,3 +6,4 @@ export * from './browser';
 export * from './browser-actions';
 export * from './page-timeouts';
 export * from './browser-identity';
+export * from './net-guard';

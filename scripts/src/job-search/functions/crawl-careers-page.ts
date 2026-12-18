@@ -6,6 +6,7 @@
 import { getBrowser, withBrowserSlot } from '../../shared/browser';
 import { newChromeContext } from '../../shared/browser-identity';
 import { PAGE_CALL_MS, PAGE_LOAD_MS, PAGE_READ_MS, withTimeout } from '../../shared/page-timeouts';
+import { safeFetch } from '../../shared/net-guard';
 import { readCapped } from './page-utils';
 import type { CrawlResult } from '../types';
 
@@ -51,7 +52,7 @@ export function hrefsInHtml(html: string): string[] {
 class NotAPageError extends Error {}
 
 async function viaGet(url: string): Promise<string[]> {
-  const res = await fetch(url, { headers: { 'User-Agent': USER_AGENT }, signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
+  const res = await safeFetch(url, { headers: { 'User-Agent': USER_AGENT }, signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
   const type = res.headers.get('content-type') ?? '';
   const disposition = res.headers.get('content-disposition') ?? '';
@@ -70,7 +71,7 @@ async function renderLinks(url: string): Promise<string[]> {
   try {
     const page = await ctx.newPage();
     page.on('popup', (p) => void p.close());
-    await page.route('**/*', (route) => (['media', 'font', 'image'].includes(route.request().resourceType()) ? route.abort() : route.continue()));
+    await page.route('**/*', (route) => (['media', 'font', 'image'].includes(route.request().resourceType()) ? route.abort() : route.fallback()));
     await withTimeout(page.goto(url, { timeout: BROWSER_TIMEOUT_MS, waitUntil: 'domcontentloaded' }), BROWSER_TIMEOUT_MS + 1_000, `Open ${url}`);
     await page.waitForTimeout(RENDER_WAIT_MS);
     const hrefs = (await withTimeout(page.evaluate('Array.from(document.links, (a) => a.href)'), PAGE_READ_MS, 'Read the page')) as string[];
