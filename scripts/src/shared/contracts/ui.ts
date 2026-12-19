@@ -306,7 +306,7 @@ export const UI_DEFAULT_BLOCKS: Record<UiBlockPage, UiBlock[]> = {
   ],
   pricing: [block('pricingHero', 'pricingHero'), block('plans', 'plans')],
   contact: [block('contact', 'contact')],
-  privacy: [block('legal', 'legal', { title: 'Privacy Policy', body: PRIVACY_MD })],
+  privacy: [block('legal', 'legal', { title: 'Privacy Policy', updated: '18 December 2026', body: PRIVACY_MD })],
   terms: [block('legal', 'legal', { title: 'Terms of Use', body: TERMS_MD })],
 };
 
