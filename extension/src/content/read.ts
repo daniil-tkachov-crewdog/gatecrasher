@@ -1,6 +1,6 @@
 // Reads the form controls of this frame (open shadow roots included) into FormFieldInfo. Radio buttons and same-name
 // checkboxes become one field with options. Ported from READ_FIELDS_JS (scripts/src/application/functions/form-page.ts).
-import type { FieldKind, FormFieldInfo } from '@gatecrasher/scripts/extension';
+import { cleanLabel, type FieldKind, type FormFieldInfo } from '@gatecrasher/scripts/extension';
 
 export interface ReadField {
   info: FormFieldInfo;
@@ -84,7 +84,24 @@ export function labelOf(el: HTMLElement, own = true): string {
       }
     }
   }
-  return dedupe(parts).slice(0, 300);
+  const label = cleanLabel(dedupe(parts));
+  // "Select an option" / nothing: the question is the text just before the control.
+  return (PLACEHOLDER_LABEL.test(label) || !label ? nearbyText(el) || label : label).slice(0, 300);
+}
+
+/** A placeholder, not a question: "Select an option", "Select...", "Choose one". */
+const PLACEHOLDER_LABEL = /^(please )?(select|choose|pick)( (an?|one|option|an option|from the list|from list|\.+|…))*[.…]*$/i;
+
+/** The closest short text before the control (a sibling of it or of one of its parents). */
+function nearbyText(el: HTMLElement): string {
+  let node: Element | null = el;
+  for (let level = 0; level < 5 && node; level++, node = node.parentElement) {
+    for (let sib = node.previousElementSibling; sib; sib = sib.previousElementSibling) {
+      const t = cleanLabel(txt((sib as HTMLElement).innerText));
+      if (t && t.length < 250 && !PLACEHOLDER_LABEL.test(t)) return t;
+    }
+  }
+  return '';
 }
 
 /** The question of a radio / checkbox group: legend, radiogroup label, or the text just above the first option. */

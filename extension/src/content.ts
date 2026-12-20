@@ -85,6 +85,8 @@ async function runFill() {
       result.error = data.error === 'not_connected' ? 'Connect the extension on the Gatecrasher Extension tab first.' : data.error;
       return void bg({ type: 'frameResult', result });
     }
+    if (!Object.keys(data.profile.values).length && !data.cv)
+      result.error = 'Your Gatecrasher answers and CV are empty: fill the Extension tab and upload your CV on the CV tab, then try again.';
     // Custom dropdowns list their options only while open: read them first, so the script and the AI can choose.
     let opened = 0;
     for (const f of fields) {
@@ -99,7 +101,7 @@ async function runFill() {
     const needYou = (f: ReadField, reason: string) => {
       mark(f.el, 'user', reason);
       const title = fieldTitle(f.info) || 'Unnamed field';
-      result.needYou.push(reason.startsWith('AI suggests') ? `${title} (${reason})` : title);
+      result.needYou.push(`${title} — ${reason}`);
     };
 
     const toAi: FillDecision[] = [];

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_EXTENSION_SENSITIVE_WORDS, DEFAULT_EXTENSION_SYNONYMS } from '../../shared/contracts';
-import { buildProfile, detectScore, matchKey, pickOption, planFill, cleanAiAnswers, type FormFieldInfo } from '../index';
+import { buildProfile, cleanLabel, detectScore, matchKey, pickOption, planFill, cleanAiAnswers, type FormFieldInfo } from '../index';
 import { DEFAULTS } from '../../settings/defaults';
 
 const settings = { synonyms: DEFAULT_EXTENSION_SYNONYMS, sensitiveWords: DEFAULT_EXTENSION_SENSITIVE_WORDS };
@@ -23,7 +23,8 @@ describe('matchKey', () => {
   });
   it('does not match single words inside long questions', () => {
     expect(m({ label: 'What is the name of the person who referred you to this job?' })).toBeNull();
-    expect(m({ label: 'I have read the privacy notice' })).toBeNull();
+    expect(m({ label: 'Is this going to be your first job ever?' })).toBeNull();
+    expect(m({ label: 'I have read the privacy notice' })).toBe('privacyConsent');
   });
   it('matches the screening questions', () => {
     expect(m({ label: 'Do you have any unspent criminal convictions?' })).toBe('criminalConvictions');
@@ -92,6 +93,26 @@ describe('planFill: uploads and follow-ups', () => {
   });
   it('picks a saved answer in a dropdown', () => {
     expect(planFill([field({ kind: 'combobox', label: 'How did you hear about this job?*', options: ['Indeed', 'LinkedIn'] })], profile, settings)[0]).toMatchObject({ by: 'script', value: 'LinkedIn' });
+  });
+});
+
+describe('planFill: labels, phone, consent boxes', () => {
+  const profile = buildProfile({ ...DEFAULTS.extension_answers, firstName: 'Jane', phone: '07700 900123', phoneCountryCode: '+44', privacyConsent: 'Yes', contactConsent: 'No', residency3Years: 'Yes' }, DEFAULTS.personal_info, '');
+  const plan = (f: Partial<FormFieldInfo>) => planFill([field(f)], profile, settings)[0];
+  it('cleans "Required" markers', () => {
+    expect(cleanLabel('First name* Required')).toBe('First name');
+    expect(plan({ label: 'First name* Required' })).toMatchObject({ by: 'script', value: 'Jane' });
+  });
+  it('adds the country code when the field asks for it', () => {
+    expect(plan({ kind: 'tel', label: 'Phone* Required Phone number with country code' })).toMatchObject({ value: '+44 7700 900123' });
+    expect(plan({ kind: 'tel', label: 'Phone' })).toMatchObject({ value: '07700 900123' });
+  });
+  it('ticks consent boxes from the saved answers', () => {
+    expect(plan({ kind: 'checkbox', label: 'Required. By submitting this application, I agree that I have read the privacy-policy (opens new window)' })).toMatchObject({ by: 'script', value: 'true' });
+    expect(plan({ kind: 'checkbox', label: 'QA Apprenticeships can use my phone number for recruiting-related communication via SMS.' })).toMatchObject({ by: 'script', value: 'false' });
+  });
+  it('matches long residency questions', () => {
+    expect(plan({ kind: 'radio', label: 'Have you lived in the UK and/or EU/EEA and/or British overseas territories for at least 3 years prior to the start date', options: ['Yes', 'No'] })).toMatchObject({ by: 'script', value: 'Yes' });
   });
 });
 

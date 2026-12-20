@@ -16,6 +16,16 @@ const YES = /^(yes|y|true|i am|i do|i will)\b/i;
 /** A saved custom question answers a field when this share of their words match. */
 const CUSTOM_MATCH = 0.6;
 
+/** A phone field asking for the country code ("Phone number with country code", placeholder "+44…"): +CC and no leading 0. */
+function phoneFor(field: FormFieldInfo, phone: string, code: string | undefined): string {
+  const p = phone.trim();
+  if (p.startsWith('+') || p.startsWith('00')) return p;
+  const wantsCode = /country code|international|\+\d/i.test(`${field.label} ${field.placeholder}`);
+  if (!wantsCode) return p;
+  const cc = (code ?? '').trim().replace(/^00/, '+') || '+44';
+  return `${cc.startsWith('+') ? cc : `+${cc}`} ${p.replace(/^0/, '')}`;
+}
+
 export function isSensitive(label: string, words: string[]): boolean {
   const l = normalize(label);
   return words.some((w) => hasPhrase(l, w));
@@ -29,7 +39,7 @@ function decide(field: FormFieldInfo, profile: Profile, settings: Settings, cvIn
 
   if (kind === 'file') {
     if (id === cvInput) return field.value ? { id, by: 'skip' } : { id, by: 'cv' };
-    return { id, by: 'user', reason: 'File upload' };
+    return { id, by: 'user', reason: 'file upload' };
   }
   // Already filled by the site (or by an earlier run): leave it.
   if (field.value.trim() && kind !== 'checkbox') return { id, by: 'skip' };
@@ -40,7 +50,7 @@ function decide(field: FormFieldInfo, profile: Profile, settings: Settings, cvIn
 
   if (key && saved) {
     if (kind === 'checkbox' && field.options.length <= 1) return { id, by: 'script', key, value: YES.test(saved) ? 'true' : 'false' };
-    if (!choice) return { id, by: 'script', key, value: saved };
+    if (!choice) return { id, by: 'script', key, value: key === 'phone' ? phoneFor(field, saved, profile.values.phoneCountryCode) : saved };
     const option = pickOption(field.options, saved);
     if (option) return { id, by: 'script', key, value: option };
     // A combobox may load its options only after typing: type the saved value.
@@ -58,9 +68,9 @@ function decide(field: FormFieldInfo, profile: Profile, settings: Settings, cvIn
     }
   }
 
-  if (isSensitive(label, settings.sensitiveWords)) return { id, by: 'user', reason: 'Personal question: answer it yourself' };
+  if (isSensitive(label, settings.sensitiveWords)) return { id, by: 'user', reason: 'personal question, no saved answer' };
   // A lone checkbox nobody matched (terms, consent, "keep me updated"): the user's call.
-  if (kind === 'checkbox' && field.options.length <= 1) return { id, by: 'user', reason: 'Tick it yourself if it applies' };
+  if (kind === 'checkbox' && field.options.length <= 1) return { id, by: 'user', reason: 'tick it yourself if it applies' };
   if (!label.trim() && !field.hint.trim()) return { id, by: 'skip' };
   return key ? { id, by: 'ai', key } : { id, by: 'ai' };
 }
@@ -102,4 +112,14 @@ export function aiQuestion(fields: FormFieldInfo[], i: number): string {
 
 /** Normalised label of a field, used to tell the user which fields need them. */
 export const fieldTitle = (f: Pick<FormFieldInfo, 'label' | 'placeholder' | 'hint'>): string =>
-  (f.label || f.placeholder || f.hint).replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').replace(/\s*\*\s*$/, '').trim().slice(0, 120);
+  cleanLabel(f.label || f.placeholder || f.hint).slice(0, 120);
+
+/** A label without HTML, asterisks and "Required" / "Optional" markers ("First name* Required" → "First name"). */
+export function cleanLabel(label: string): string {
+  return label
+    .replace(/<[^>]*>/g, ' ')
+    .replace(/\(?\b(required|optional|mandatory)\b\)?\.?/gi, ' ')
+    .replace(/\*/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
