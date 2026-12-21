@@ -51,4 +51,6 @@ export interface DetectSignals {
   buttons: string[];
   /** Number of visible fillable fields. */
   fieldCount: number;
+  /** Page title and h1–h3 text ("You are applying for…"). */
+  headings?: string;
 }

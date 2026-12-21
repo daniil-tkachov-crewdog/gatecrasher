@@ -12,7 +12,9 @@ export function detectScore(s: DetectSignals, applyWords: string[]): number {
   if (s.hasName) score += 2;
   if (s.hasLocation) score += 1;
   if (s.buttons.some((b) => /\b(apply|submit( (my )?application)?|send application)\b/i.test(b))) score += 2;
-  const url = normalize(decodeURIComponent(s.url.replace(/^https?:\/\/[^/]+/, '')));
+  if (/\b(apply|applying|application|apply now)\b/i.test(s.headings ?? '')) score += 2;
+  // camelCase parts count as words ("?jobId=1014" → "job id").
+  const url = normalize(decodeURIComponent(s.url.replace(/^https?:\/\/[^/]+/, '')).replace(/([a-z])([A-Z])/g, '$1 $2'));
   if (applyWords.some((w) => hasPhrase(url, w))) score += 1;
   return score;
 }

@@ -121,6 +121,10 @@ describe('detectScore', () => {
     const s = detectScore({ url: 'https://x.com/jobs/123/apply', hasFileInput: true, hasEmail: true, hasPhone: true, hasName: true, hasLocation: false, buttons: ['Submit application'], fieldCount: 8 }, ['apply', 'jobs']);
     expect(s).toBeGreaterThanOrEqual(6);
   });
+  it('counts "You are applying for" headings and camelCase URL words', () => {
+    const s = detectScore({ url: 'https://careers.x.org/members/modules/myprofile/?jobId=1014', hasFileInput: false, hasEmail: false, hasPhone: true, hasName: true, hasLocation: false, buttons: ['Save'], fieldCount: 6, headings: 'You are applying for Junior Partner' }, ['job']);
+    expect(s).toBeGreaterThanOrEqual(6);
+  });
   it('scores a login form low', () => {
     const s = detectScore({ url: 'https://x.com/login', hasFileInput: false, hasEmail: true, hasPhone: false, hasName: false, hasLocation: false, buttons: ['Sign in'], fieldCount: 2 }, ['apply']);
     expect(s).toBeLessThan(6);
