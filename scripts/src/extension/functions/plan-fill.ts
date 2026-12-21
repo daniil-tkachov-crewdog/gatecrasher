@@ -50,18 +50,13 @@ function decide(field: FormFieldInfo, profile: Profile, settings: Settings, cvIn
 
   if (key && saved) {
     if (kind === 'checkbox' && field.options.length <= 1) return { id, by: 'script', key, value: YES.test(saved) ? 'true' : 'false' };
-    if (!choice) return { id, by: 'script', key, value: key === 'phone' ? phoneFor(field, saved, profile.values.phoneCountryCode) : saved };
+    // A yes / no answer never goes into a text box: an open question ("Why is this the right step…") is the AI's.
+    const yesNo = YES.test(saved.trim()) || NO.test(saved.trim());
+    if (!choice && !(yesNo && kind === 'textarea')) return { id, by: 'script', key, value: key === 'phone' ? phoneFor(field, saved, profile.values.phoneCountryCode) : saved };
     const option = pickOption(field.options, saved);
     if (option) return { id, by: 'script', key, value: option };
     // A combobox may load its options only after typing: type the saved value.
     if (kind === 'combobox' && !field.options.length) return { id, by: 'script', key, value: saved };
-  }
-
-  // "How did you hear about us?" with no saved answer: a random option.
-  if (key === 'hearAboutUs' && !saved && choice && field.options.length) {
-    const opts = field.options.filter((o) => !/^(other|none|select|choose|please)/i.test(o.trim()));
-    const list = opts.length ? opts : field.options;
-    return { id, by: 'script', key, value: list[Math.floor(Math.random() * list.length)]! };
   }
 
   if (!key || !saved) {
@@ -75,6 +70,12 @@ function decide(field: FormFieldInfo, profile: Profile, settings: Settings, cvIn
     }
   }
 
+  // "How did you hear about us?" with no saved answer: a random option.
+  if (key === 'hearAboutUs' && !saved && choice && field.options.length) {
+    const opts = field.options.filter((o) => !/^(other|none|select|choose|please)/i.test(o.trim()));
+    const list = opts.length ? opts : field.options;
+    return { id, by: 'script', key, value: list[Math.floor(Math.random() * list.length)]! };
+  }
   if (isSensitive(label, settings.sensitiveWords)) return { id, by: 'user', reason: 'personal question, no saved answer' };
   // A lone checkbox nobody matched (terms, consent, "keep me updated"): the user's call.
   if (kind === 'checkbox' && field.options.length <= 1) return { id, by: 'user', reason: 'tick it yourself if it applies' };

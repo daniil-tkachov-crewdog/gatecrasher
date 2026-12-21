@@ -142,3 +142,11 @@ describe('cleanAiAnswers', () => {
     ]);
   });
 });
+
+describe('yes / no answers', () => {
+  it('never go into a text box', () => {
+    const profile = buildProfile({ ...DEFAULTS.extension_answers, fullTime: 'Yes', custom: [] }, DEFAULTS.personal_info, '');
+    expect(planFill([field({ kind: 'textarea', label: 'Can you work full time? Why is this the right next step for you?' })], profile, settings)[0]).toMatchObject({ by: 'ai' });
+    expect(planFill([field({ kind: 'radio', label: 'Can you work full time?', options: ['Yes', 'No'] })], profile, settings)[0]).toMatchObject({ by: 'script', value: 'Yes' });
+  });
+});
