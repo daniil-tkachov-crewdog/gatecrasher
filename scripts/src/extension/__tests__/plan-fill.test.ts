@@ -160,3 +160,20 @@ describe('yes / no answers', () => {
     expect(planFill([field({ kind: 'radio', label: 'Can you work full time?', options: ['Yes', 'No'] })], profile, settings)[0]).toMatchObject({ by: 'script', value: 'Yes' });
   });
 });
+
+describe('equal opportunities questions', () => {
+  const profile = buildProfile({ ...DEFAULTS.extension_answers, custom: [] }, { ...DEFAULTS.personal_info, age: '22', gender: 'Male', religion: 'Christianity', disability: 'No', genderSameAsBirth: 'Yes' }, '');
+  const one = (p: Partial<FormFieldInfo>) => planFill([field(p)], profile, settings)[0];
+  it('fills them from Personal Information', () => {
+    expect(one({ kind: 'select', label: 'Please select your age range:', options: ['16-17', '18-24', '25-34', '65+'] })).toMatchObject({ by: 'script', value: '18-24' });
+    expect(one({ kind: 'radio', label: 'How do you identify your gender?', options: ['Man', 'Woman', 'Non-binary'] })).toMatchObject({ by: 'script', value: 'Man' });
+    expect(one({ kind: 'select', label: 'Gender Identity - Equal Ops', options: ['Female', 'Male'] })).toMatchObject({ by: 'script', value: 'Male' });
+    expect(one({ kind: 'radio', label: "Do you indentify as Transgender? for the pupose of this question 'transgender' is defined as an indivual who lives", options: ['Yes', 'No', 'Prefer not to say'] })).toMatchObject({ by: 'script', value: 'No' });
+    expect(one({ kind: 'radio', label: 'Do you consider yourself to have a disability according to the terms given in the Equality Act 2010?', options: ['Yes', 'No'] })).toMatchObject({ by: 'script', value: 'No' });
+    expect(one({ kind: 'select', label: 'What is your religion or belief?', options: ['Buddhist', 'Christian (all denominations)', 'No religion'] })).toMatchObject({ by: 'script', value: 'Christian (all denominations)' });
+    expect(one({ kind: 'checkbox', label: 'I have finished answering this section' })).toMatchObject({ by: 'script', value: 'true' });
+  });
+  it('picks "Prefer not to say" when nothing is saved', () => {
+    expect(one({ kind: 'select', label: 'What was the occupation of your main household earner when you were aged 14 to 16?', options: ['Senior manager', 'Prefer not to say'] })).toMatchObject({ by: 'script', value: 'Prefer not to say' });
+  });
+});

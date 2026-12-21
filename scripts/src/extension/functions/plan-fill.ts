@@ -13,6 +13,25 @@ const OTHER_FILE_WORDS = ['cover letter', 'covering letter', 'portfolio', 'trans
 const FOLLOW_UP = /^(if (yes|so|applicable|you answered yes)|please (give|provide) (details|more)|details\b|provide details)/i;
 const NO = /^(no|n|none|false|i do not|i don t|i am not)\b/i;
 const YES = /^(yes|y|true|i am|i do|i will)\b/i;
+/** A lone "I have finished answering this section" box: always ticked. */
+const SECTION_DONE = /\b(finished|completed|done) (answering|with) (this|the) (section|page|questions?)\b/i;
+const PREFER_NOT = /^(i )?(prefer not|rather not|do not wish|don t wish|decline)/i;
+
+/** The age band holding the age ("22" → "18-24", "65+" / "65 and over", "Under 18"). */
+function ageOption(options: string[], age: string): string | null {
+  const n = Number(age.match(/\d+/)?.[0]);
+  if (!Number.isFinite(n)) return null;
+  for (const o of options) {
+    const t = o.toLowerCase();
+    const nums = [...t.matchAll(/\d+/g)].map((m) => Number(m[0]));
+    if (nums.length >= 2 && n >= nums[0]! && n <= nums[1]!) return o;
+    if (nums.length === 1) {
+      if (/(under|below|less than|younger)/.test(t) && n < nums[0]!) return o;
+      if (/(\+|over|above|older|and up|or more|plus)/.test(t) && n >= nums[0]!) return o;
+    }
+  }
+  return null;
+}
 /** A saved custom question answers a field when this share of their words match. */
 const CUSTOM_MATCH = 0.6;
 
@@ -48,7 +67,20 @@ function decide(field: FormFieldInfo, profile: Profile, settings: Settings, cvIn
   const key = matchKey(field, settings.synonyms);
   const saved = key ? profile.values[key] : undefined;
 
+  if (kind === 'checkbox' && field.options.length <= 1 && SECTION_DONE.test(label)) return { id, by: 'script', key: 'custom', value: 'true' };
+
   if (key && saved) {
+    // "Do you identify as transgender?" is the opposite of "Is your gender the same as assigned at birth?".
+    if (key === 'genderSameAsBirth' && /\btrans(gender)?\b/i.test(label) && (YES.test(saved) || NO.test(saved))) {
+      const flipped = YES.test(saved) ? 'No' : 'Yes';
+      if (!choice) return { id, by: 'script', key, value: flipped };
+      const option = pickOption(field.options, flipped);
+      if (option) return { id, by: 'script', key, value: option };
+    }
+    if (key === 'age' && choice) {
+      const option = ageOption(field.options, saved);
+      if (option) return { id, by: 'script', key, value: option };
+    }
     if (kind === 'checkbox' && field.options.length <= 1) return { id, by: 'script', key, value: YES.test(saved) ? 'true' : 'false' };
     // A yes / no answer never goes into a text box: an open question ("Why is this the right step…") is the AI's.
     const yesNo = YES.test(saved.trim()) || NO.test(saved.trim());
@@ -76,7 +108,12 @@ function decide(field: FormFieldInfo, profile: Profile, settings: Settings, cvIn
     const list = opts.length ? opts : field.options;
     return { id, by: 'script', key, value: list[Math.floor(Math.random() * list.length)]! };
   }
-  if (isSensitive(label, settings.sensitiveWords)) return { id, by: 'user', reason: 'personal question, no saved answer' };
+  if (isSensitive(label, settings.sensitiveWords)) {
+    // A diversity question with no saved answer: "Prefer not to say" when offered.
+    const preferNot = choice ? field.options.find((o) => PREFER_NOT.test(normalize(o))) : undefined;
+    if (preferNot) return { id, by: 'script', key: 'custom', value: preferNot };
+    return { id, by: 'user', reason: 'personal question, no saved answer' };
+  }
   // A lone checkbox nobody matched (terms, consent, "keep me updated"): the user's call.
   if (kind === 'checkbox' && field.options.length <= 1) return { id, by: 'user', reason: 'tick it yourself if it applies' };
   if (!label.trim() && !field.hint.trim()) return { id, by: 'skip' };

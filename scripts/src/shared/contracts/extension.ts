@@ -192,19 +192,19 @@ export const DEFAULT_EXTENSION_SYNONYMS: Record<ProfileKey, string[]> = {
   privacyConsent: ['privacy policy', 'privacy notice', 'read the privacy', 'terms and conditions', 'terms of use', 'data protection', 'gdpr', 'processing of my personal data', 'process my data'],
   securityClearance: ['security clearance', 'clearance', 'level of clearance', 'clearance level', 'vetting', 'sc cleared', 'dv cleared'],
   employeeReferral: ['current employee recommend', 'employee recommend', 'employee referral', 'referred by', 'recommended by', 'recommend you for this job'],
-  gender: ['gender', 'sex'],
-  genderSameAsBirth: ['same as assigned at birth', 'same as the sex you were assigned', 'transgender'],
+  gender: ['gender', 'sex', 'your gender', 'identify your gender', 'gender identity', 'what is your gender', 'what is your sex'],
+  genderSameAsBirth: ['same as assigned at birth', 'same as the sex you were assigned', 'transgender', 'as transgender', 'are you transgender', 'trans history', 'as trans'],
   pronouns: ['pronouns', 'pronoun'],
   sexuality: ['sexual orientation', 'sexuality'],
   nationality: ['nationality', 'citizenship'],
   ethnicity: ['ethnicity', 'ethnic group', 'race', 'ethnic background', 'ethnic origin'],
-  age: ['age', 'age range', 'age group'],
-  religion: ['religion', 'belief', 'religion or belief'],
+  age: ['age', 'age range', 'age group', 'your age', 'age band', 'how old are you'],
+  religion: ['religion', 'belief', 'religion or belief', 'your religion', 'religious belief', 'faith'],
   maritalStatus: ['marital status', 'marital'],
-  disability: ['disability', 'disabled', 'long-term condition', 'impairment'],
+  disability: ['disability', 'disabled', 'long-term condition', 'impairment', 'a disability', 'have a disability', 'consider yourself disabled', 'equality act 2010', 'long term health condition'],
   veteranStatus: ['veteran', 'veteran status', 'protected veteran', 'armed forces'],
   caringResponsibilities: ['caring responsibilities', 'carer', 'caring'],
-  socioEconomicBackground: ['socio-economic', 'socioeconomic', 'type of school', 'parents went to university', 'free school meals'],
+  socioEconomicBackground: ['socio-economic', 'socioeconomic', 'type of school', 'parents went to university', 'free school meals', 'household earner', 'main household earner', 'aged 14', 'parents occupation', 'parent s occupation'],
 }
 
 /** Labels with these words and no saved answer go to the user, never to the AI. */
@@ -213,7 +213,7 @@ export const DEFAULT_EXTENSION_SENSITIVE_WORDS = [
   'disability', 'disabled', 'veteran', 'marital', 'date of birth', 'birth', 'age', 'salary', 'compensation', 'visa', 'sponsorship',
   'authorised to work', 'authorized to work', 'right to work', 'criminal', 'conviction', 'convicted', 'national insurance',
   'social security', 'passport', 'health', 'medical', 'pregnancy', 'pregnant', 'signature', 'consent', 'i agree', 'declaration',
-  'password',
+  'password', 'household earner', 'transgender', 'socio economic', 'socioeconomic', 'free school meals',
 ]
 
 export const DEFAULT_EXTENSION_APPLY_WORDS = ['apply', 'application', 'careers', 'career', 'jobs', 'job', 'vacancy', 'vacancies', 'submit', 'recruit']

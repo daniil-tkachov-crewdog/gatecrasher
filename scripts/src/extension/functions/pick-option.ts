@@ -6,6 +6,16 @@ const ALIASES: Record<string, string[]> = {
   no: ['no', 'n', 'false', 'i am not', 'i do not', 'i will not', 'none'],
   'united kingdom': ['uk', 'u k', 'great britain', 'gb', 'england', 'scotland', 'wales', 'northern ireland', 'britain'],
   'united states': ['us', 'usa', 'u s', 'u s a', 'america', 'united states of america'],
+  male: ['male', 'man', 'boy'],
+  female: ['female', 'woman', 'girl'],
+  christian: ['christian', 'christianity', 'christian all denominations'],
+  muslim: ['muslim', 'islam'],
+  jewish: ['jewish', 'judaism'],
+  hindu: ['hindu', 'hinduism'],
+  sikh: ['sikh', 'sikhism'],
+  buddhist: ['buddhist', 'buddhism'],
+  'no religion': ['no religion', 'none', 'atheist', 'atheism', 'no religion or belief'],
+  heterosexual: ['heterosexual', 'straight', 'heterosexual straight', 'straight heterosexual'],
   'prefer not to say': ['prefer not to say', 'prefer not to answer', 'decline to answer', 'decline to self identify', 'i do not wish to answer', 'rather not say'],
 };
 
