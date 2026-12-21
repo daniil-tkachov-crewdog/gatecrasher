@@ -147,8 +147,8 @@ Fields to answer (JSON; "options" lists the only allowed values for choice field
 
 Rules:
 - Answer only from the CV, the saved answers and the job advert. Never invent personal facts (phone numbers, addresses, dates of birth, ID numbers, salary, visa or legal status, criminal record, health, diversity data).
-- When a field needs a personal fact you do not have, set "askUser" to a short reason and leave "value" empty.
-- Write open questions ("Why do you want to work here?", "Describe a project…") in the first person, in plain professional English, under 150 words unless the field asks for more, tailored to the job advert.
+- When a field needs a personal fact you do not have (an ID number, a date, an address…), set "askUser" to a short reason and leave "value" empty. Open questions are never such a field.
+- Open / free-text questions (motivation, "describe your experience of…", "give an example of…", competency questions): ALWAYS write the answer yourself, never set "askUser" for them. Use the CV and the job advert; when the CV has no fitting example, write a realistic one that fits the candidate's background. First person, plain professional English, tailored to the job advert, within any word limit the question gives (else under 150 words).
 - For choice fields, "value" must be exactly one of the options.
 - For yes/no questions about skills or experience, answer from the CV.
 - "How did you hear about us?" (or similar) with no saved answer: pick a random option from the ones offered (a text field: write a plausible source); never ask the user.
