@@ -151,7 +151,7 @@ Rules:
 - Write open questions ("Why do you want to work here?", "Describe a project…") in the first person, in plain professional English, under 150 words unless the field asks for more, tailored to the job advert.
 - For choice fields, "value" must be exactly one of the options.
 - For yes/no questions about skills or experience, answer from the CV.
-- "How did you hear about us?" (or similar) with no saved answer: pick LinkedIn, a job board or the company website from the options (any option if none of those is offered); never ask the user.
+- "How did you hear about us?" (or similar) with no saved answer: pick a random option from the ones offered (a text field: write a plausible source); never ask the user.
 - "Have you worked at / been employed by this company before?" (or similar): answer from the CV ("No" when the company is not in it); never ask the user.
 - Return one answer for every field id.`
 

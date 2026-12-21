@@ -57,6 +57,13 @@ function decide(field: FormFieldInfo, profile: Profile, settings: Settings, cvIn
     if (kind === 'combobox' && !field.options.length) return { id, by: 'script', key, value: saved };
   }
 
+  // "How did you hear about us?" with no saved answer: a random option.
+  if (key === 'hearAboutUs' && !saved && choice && field.options.length) {
+    const opts = field.options.filter((o) => !/^(other|none|select|choose|please)/i.test(o.trim()));
+    const list = opts.length ? opts : field.options;
+    return { id, by: 'script', key, value: list[Math.floor(Math.random() * list.length)]! };
+  }
+
   if (!key || !saved) {
     const custom = profile.custom
       .map((c) => ({ c, score: wordOverlap(c.question, label) }))
