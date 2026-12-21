@@ -51,6 +51,8 @@ export interface DetectSignals {
   buttons: string[];
   /** Number of visible fillable fields. */
   fieldCount: number;
+  /** Fields (empty or pre-filled) that a saved answer can fill. */
+  matchedFields?: number;
   /** Page title and h1–h3 text ("You are applying for…"). */
   headings?: string;
 }

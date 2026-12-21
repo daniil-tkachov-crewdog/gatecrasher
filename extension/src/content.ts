@@ -50,6 +50,7 @@ function watchForForm(config: NonNullable<ExtState['config']>) {
         hasLocation: keys.some((k) => k === 'city' || k === 'location' || k === 'postcode' || k === 'address' || k === 'country'),
         buttons,
         fieldCount: fields.length,
+        matchedFields: keys.filter(Boolean).length,
         headings: [document.title, ...deepAll('h1, h2, h3').filter(visible).map((h) => h.innerText)].join(' ').slice(0, 2000),
       },
       config.applyWords,

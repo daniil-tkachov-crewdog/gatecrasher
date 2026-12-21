@@ -12,6 +12,8 @@ export function detectScore(s: DetectSignals, applyWords: string[]): number {
   if (s.hasName) score += 2;
   if (s.hasLocation) score += 1;
   if (s.buttons.some((b) => /\b(apply|submit( (my )?application)?|send application)\b/i.test(b))) score += 2;
+  // Every field past the first two that a saved answer fills (pre-filled ones too): a profile / application form.
+  score += Math.min(6, Math.max(0, (s.matchedFields ?? 0) - 2));
   if (/\b(apply|applying|application|apply now)\b/i.test(s.headings ?? '')) score += 2;
   // camelCase parts count as words ("?jobId=1014" → "job id").
   const url = normalize(decodeURIComponent(s.url.replace(/^https?:\/\/[^/]+/, '')).replace(/([a-z])([A-Z])/g, '$1 $2'));

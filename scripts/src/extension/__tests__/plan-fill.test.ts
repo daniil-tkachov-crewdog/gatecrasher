@@ -125,6 +125,12 @@ describe('detectScore', () => {
     const s = detectScore({ url: 'https://careers.x.org/members/modules/myprofile/?jobId=1014', hasFileInput: false, hasEmail: false, hasPhone: true, hasName: true, hasLocation: false, buttons: ['Save'], fieldCount: 6, headings: 'You are applying for Junior Partner' }, ['job']);
     expect(s).toBeGreaterThanOrEqual(6);
   });
+  it('counts fields a saved answer fills, pre-filled or not', () => {
+    const s = detectScore({ url: 'https://x.org/profile', hasFileInput: false, hasEmail: true, hasPhone: false, hasName: true, hasLocation: false, buttons: ['Save'], fieldCount: 8, matchedFields: 6 }, ['job']);
+    expect(s).toBeGreaterThanOrEqual(6);
+    const signup = detectScore({ url: 'https://x.org/register', hasFileInput: false, hasEmail: true, hasPhone: false, hasName: true, hasLocation: false, buttons: ['Register'], fieldCount: 5, matchedFields: 3 }, ['job']);
+    expect(signup).toBeLessThan(6);
+  });
   it('scores a login form low', () => {
     const s = detectScore({ url: 'https://x.com/login', hasFileInput: false, hasEmail: true, hasPhone: false, hasName: false, hasLocation: false, buttons: ['Sign in'], fieldCount: 2 }, ['apply']);
     expect(s).toBeLessThan(6);
