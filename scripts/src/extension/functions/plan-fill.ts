@@ -120,6 +120,7 @@ export function cleanLabel(label: string): string {
     .replace(/<[^>]*>/g, ' ')
     .replace(/\(?\b(required|optional|mandatory)\b\)?\.?/gi, ' ')
     .replace(/\*/g, ' ')
+    .replace(/\b(please )?(select|choose) (one|an option)\b\.?/gi, ' ')
     .replace(/\s+/g, ' ')
     .trim();
 }
