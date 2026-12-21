@@ -7,6 +7,7 @@ import { EXTENSION_ANSWER_FIELDS, type ExtensionAnswers } from '@gatecrasher/scr
 import { apiFetch } from '../../lib/api';
 import { env } from '../../lib/env';
 import { fill, useLabels } from '../../lib/ui';
+import { CvUpload } from '../cv/components/CvUpload';
 
 const SHORTCUT = navigator.platform.toLowerCase().includes('mac') ? '⌥⇧F (Option+Shift+F)' : 'Alt+Shift+F';
 /** The extension's content script marks this site's pages so the page knows it is installed. */
@@ -145,6 +146,13 @@ export function ExtensionPage() {
             <h2 style={{ margin: 0 }}>{L.useTitle}</h2>
             <p style={{ margin: 0, whiteSpace: 'pre-line' }}>{fill(L.useText, { shortcut: SHORTCUT })}</p>
             <p className="gc-muted" style={{ margin: 0 }}>{L.shortcutHint}</p>
+          </div>
+        </Card>
+        <Card>
+          <div className="gc-stack">
+            <h2 style={{ margin: 0 }}>Your CV</h2>
+            <p className="gc-muted" style={{ margin: 0 }}>The extension attaches this file to CV / résumé upload fields. PDF or DOCX; a new upload replaces the old one.</p>
+            <CvUpload onSaved={() => undefined} />
           </div>
         </Card>
         <AnswersCard />
