@@ -165,12 +165,11 @@ export const extensionRoutes: FastifyPluginAsync = async (app) => {
       s.get('extension_answers'),
       s.get('personal_info'),
       s.get('cv_profile'),
-      // The base CV, else the newest tailored one.
-      db().from('cvs').select('storage_path, kind').eq('user_id', userId).not('storage_path', 'is', null).order('created_at', { ascending: false }).limit(50),
+      // Only the CV the user uploaded on the CV tab, never one Gatecrasher generated.
+      db().from('cvs').select('storage_path').eq('user_id', userId).eq('kind', 'base').order('created_at', { ascending: false }).limit(1).maybeSingle(),
     ]);
     if (cvRow.error) throw cvRow.error;
-    const rows = cvRow.data ?? [];
-    const path = ((rows.find((r) => r.kind === 'base') ?? rows[0])?.storage_path as string | undefined) ?? null;
+    const path = (cvRow.data?.storage_path as string | undefined) ?? null;
     let cv: { path: string; name: string; type: string; base64?: string } | null = null;
     if (path) {
       const name = path.split('/').pop() || 'CV.pdf';
