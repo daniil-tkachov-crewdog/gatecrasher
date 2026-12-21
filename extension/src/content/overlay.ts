@@ -20,7 +20,9 @@ export function mark(el: HTMLElement, how: Mark, note?: string) {
   // Radios / checkboxes are tiny: outline their group instead.
   const target = el.matches('input[type=radio], input[type=checkbox]') ? (el.closest<HTMLElement>('fieldset, [role=radiogroup], [role=group]') ?? el.parentElement ?? el) : el;
   target.setAttribute('data-gc-fill', how);
-  if (note) target.setAttribute('title', `Gatecrasher: ${note}`);
+  // The page's own title is kept, so a second fill doesn't read our note as the field's label.
+  if (!target.hasAttribute('data-gc-title')) target.setAttribute('data-gc-title', target.getAttribute('title') ?? '');
+  target.setAttribute('title', note ? `Gatecrasher: ${note}` : (target.getAttribute('data-gc-title') ?? ''));
 }
 
 let host: { root: ShadowRoot; box: HTMLDivElement } | null = null;

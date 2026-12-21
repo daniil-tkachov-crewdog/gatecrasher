@@ -12,7 +12,14 @@ export interface ReadField {
 
 const MAX_FIELDS = 200;
 // Some sites put raw HTML in label text ("Salary?<a style=…>*</a>"): tags are dropped.
-const txt = (s: unknown) => String(s ?? '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
+// Attribute junk ("false", "null") is no label.
+const txt = (s: unknown) => {
+  const t = String(s ?? '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
+  return /^(true|false|null|undefined|NaN)$/i.test(t) ? '' : t;
+};
+
+/** The page's own title of a control (not the note Gatecrasher put there on an earlier fill). */
+const titleOf = (el: HTMLElement) => (el.hasAttribute('data-gc-title') ? el.getAttribute('data-gc-title') : el.getAttribute('title')) ?? '';
 
 /** Every element matching sel, inside open shadow roots too. */
 export function deepAll<T extends Element = HTMLElement>(sel: string, root: Document | ShadowRoot = document): T[] {
@@ -73,7 +80,7 @@ export function labelOf(el: HTMLElement, own = true): string {
     const l = labelFor(el);
     if (l) parts.push(l.innerText);
   }
-  parts.push(el.getAttribute('aria-label') ?? '', el.getAttribute('title') ?? '');
+  parts.push(el.getAttribute('aria-label') ?? '', titleOf(el));
   if (!txt(parts.join(' '))) {
     let p = el.parentElement;
     for (let i = 0; i < 4 && p; i++, p = p.parentElement) {
